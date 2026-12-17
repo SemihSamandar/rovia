@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { TripDateField } from '../components/TripDatePicker';
 import { Button, Chip, Screen, Title, colors } from '../components/ui';
 import { POIS } from '../data/pois';
 import { INTEREST_LABELS } from '../i18n/strings';
@@ -12,7 +13,7 @@ const ALL: Interest[] = ['history', 'architecture', 'museum', 'food', 'market', 
 // Pilot bölge başlangıcı: Sultanahmet Meydanı
 const START = { lat: 41.0067, lng: 28.9767 };
 
-/** 01 — Kısa profil: tarih, konaklama, ilgi alanları. */
+/** 01 — Kısa profil: seyahat tarihleri (en fazla 5 gün) ve ilgi alanları. */
 export default function ProfileScreen() {
   const { t, profile, setProfile, setPlan } = useApp();
   const [form, setForm] = useState(profile);
@@ -39,24 +40,11 @@ export default function ProfileScreen() {
         <Title>{t.profileTitle}</Title>
 
         <Text style={styles.label}>{t.arrival}</Text>
-        <TextInput
-          style={styles.input}
-          value={form.arrival}
-          onChangeText={(arrival) => setForm({ ...form, arrival })}
-        />
-
-        <Text style={styles.label}>{t.days}</Text>
-        <View style={styles.row}>
-          {[1, 2, 3].map((d) => (
-            <Chip key={d} label={String(d)} active={form.days === d} onPress={() => setForm({ ...form, days: d })} />
-          ))}
-        </View>
-
-        <Text style={styles.label}>{t.stay}</Text>
-        <TextInput
-          style={styles.input}
-          value={form.stayArea}
-          onChangeText={(stayArea) => setForm({ ...form, stayArea })}
+        <TripDateField
+          arrival={form.arrival}
+          days={form.days}
+          lang={form.lang}
+          onChange={({ arrival, days }) => setForm({ ...form, arrival, days })}
         />
 
         <Text style={styles.label}>{t.interests}</Text>
@@ -79,13 +67,5 @@ export default function ProfileScreen() {
 
 const styles = StyleSheet.create({
   label: { fontSize: 15, fontWeight: '600', color: colors.ink },
-  input: {
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 12,
-    padding: 12,
-    fontSize: 16,
-  },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });
