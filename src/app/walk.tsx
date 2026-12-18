@@ -2,7 +2,7 @@ import * as Location from 'expo-location';
 import * as Speech from 'expo-speech';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import MapView, { Marker, Polyline } from 'react-native-maps';
 import { navSnapshot, walkingRoute, type Coordinate, type WalkingRoute } from '../../modules/rovia-directions';
 import { Button, Muted, Screen, colors } from '../components/ui';
@@ -359,11 +359,20 @@ export default function WalkScreen() {
 
   return (
     <Screen>
-      {compassState === 'on' ? (
-        <Text style={styles.ok}>● {t.compassConnected}</Text>
-      ) : (
-        <Button label={t.connectCompass} onPress={connect} variant="ghost" />
-      )}
+      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+      {/* Demo düğmesi üstte: ilk bakışta görünsün. */}
+      <View style={styles.row}>
+        <View style={{ flex: 1, justifyContent: 'center' }}>
+          {compassState === 'on' ? (
+            <Text style={styles.ok}>● {t.compassConnected}</Text>
+          ) : (
+            <Button label={t.connectCompass} onPress={connect} variant="ghost" />
+          )}
+        </View>
+        <View style={{ flex: 1 }}>
+          <Button label={demo ? t.demoStop : t.demoWalk} onPress={toggleDemo} variant={demo ? 'primary' : 'ghost'} />
+        </View>
+      </View>
       {compassState === 'missing' && <Muted>{t.compassMissing}</Muted>}
       {error && <Text style={{ color: colors.accent }}>{error}</Text>}
 
@@ -423,8 +432,8 @@ export default function WalkScreen() {
           <Button label={t.skip} onPress={next} variant="ghost" />
         </View>
       </View>
-      <Button label={demo ? t.demoStop : t.demoWalk} onPress={toggleDemo} variant="ghost" />
       {target.sofra && <Button label={t.sofra} onPress={() => router.push('/sofra')} />}
+      </ScrollView>
     </Screen>
   );
 }
@@ -455,6 +464,7 @@ function trimToPosition(line: Coordinate[] | null, pos: LatLng, stop: LatLng): C
 }
 
 const styles = StyleSheet.create({
+  scroll: { gap: 14, paddingBottom: 32 },
   map: { height: 300, borderRadius: 18, marginBottom: 10 },
   guide: {
     flexDirection: 'row',
