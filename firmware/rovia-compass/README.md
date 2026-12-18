@@ -3,9 +3,14 @@
 Kart: **Waveshare ESP32-S3-LCD-1.28** (dokunmatiksiz, GC9A01 240×240 yuvarlak ekran).
 Protokol: [docs/ble-protocol.md](../../docs/ble-protocol.md)
 
-Telefon kalan durakları metre ofseti olarak yollar; kart bunları mini harita olarak çizer:
-merkezde kullanıcı, turuncu çizgi sıradaki durağa, gri çizgi sonraki duraklara, altta kalan mesafe.
-Harita, telefonun gönderdiği hareket yönü yukarı gelecek şekilde döner.
+Kart navigasyon ekranını gösterir: ortada kullanıcı oku, üstte sıradaki manevra ve mesafesi,
+altta durağa kalan mesafe. Telefon ayrıca sıradaki durağa giden rotayı ve konumu harita düzleminde
+yollar (`0x09`–`0x0B`).
+
+**Harita yok.** Kartın kendi harita görünümü kaldırıldı; harita ayrıca eklenecek. `src/main.cpp`
+içinde `drawMap()` şimdilik düz zemin çizer; harita oraya çizilmeli. Son gelen rota `route`,
+konum `State.poseX/poseZ` içindedir (birim 0,25 m, x doğu, z kuzey; düzlem:
+[docs/ble-protocol.md](../../docs/ble-protocol.md)).
 
 ## Yükleme
 
