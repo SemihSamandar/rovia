@@ -4,9 +4,10 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import MapView, { Marker, Polyline } from 'react-native-maps';
-import { navSnapshot, walkingRoute, type Coordinate, type WalkingRoute } from '../../modules/rovia-directions';
+import { walkingRoute, type Coordinate, type WalkingRoute } from '../../modules/rovia-directions';
 import { Button, Muted, Screen, colors } from '../components/ui';
-import { compass, Haptic, Turn, type ButtonEvent } from '../lib/compass';
+import { routeForCard, themeForHour, toMap } from '../lib/cardMap';
+import { compass, Haptic, ROUTE_MAX_POINTS, Turn, type ButtonEvent } from '../lib/compass';
 import { bearing, destination, distance, formatDistance } from '../lib/geo';
 import { NAV_CAMERA, nextManeuver, stepIndices, TURN_GLYPH } from '../lib/navigation';
 import type { LatLng } from '../lib/types';
@@ -16,8 +17,8 @@ import { useApp } from '../state/AppState';
 /**
  * 02 YÜRÜ + 03 DİNLE
  * Adım adım yürüme navigasyonu: Apple'ın rotası ve talimatları, gidiş yönüne dönen harita.
- * Pusulanın ekranına telefondaki haritayla aynı eğik (3D) kameradan çekilmiş kareyi (240×240 JPEG),
- * baktığı yönü ve sıradaki manevrayı yollar; kart kareler arasındaki yön farkını kendisi döndürür.
+ * Pusulaya sıradaki durağa giden rotayı, konumu ve sıradaki manevrayı yollar; kart Tarihi
+ * Yarımada'nın gömülü haritasından 3D sokak sahnesini (Seyir görünümü) kendisi çizer.
  * Yapıya yaklaşınca hikâye kulaklıktan kendi dilinde başlar (arama yok, dokunma yok).
  * Anlatımlar uygulamayla birlikte gelir; internet çekmese de çalışır.
  */
@@ -43,6 +44,8 @@ export default function WalkScreen() {
   const toldStory = useRef(new Set<string>());
 
   const target = stops[index]?.poi;
+  // Konum ilk kez bilindiğinde karta düz çizgi rotası gidebilsin diye (her adımda değil).
+  const posKnown = pos !== null;
   const dist = pos && target ? distance(pos, target) : null;
   const brg = pos && target ? bearing(pos, target) : null;
   const remaining = useMemo(() => stops.slice(index).map((s) => ({ lat: s.poi.lat, lng: s.poi.lng })), [stops, index]);
@@ -294,31 +297,30 @@ export default function WalkScreen() {
     latest.current = { pos, remaining, route, heading };
   }, [pos, remaining, route, heading]);
 
-  // Pusulaya harita karesi gönder: saniyede bir, önceki kare bitmeden yenisi başlamaz.
+  // Kart (Seyir görünümü) sahneyi gömülü Tarihi Yarımada haritasından kendisi çizer: ona yalnızca
+  // sıradaki durağa giden rotayı, konumu ve renk temasını yolla. Rota gelene kadar düz çizgi.
+  const cardLine = legRoute?.line ?? null;
   useEffect(() => {
-    if (compassState !== 'on') return;
-    let busy = false;
-    const id = setInterval(() => {
-      const { pos: p, remaining: r, route: line, heading: h } = latest.current;
-      if (busy || !p || r.length === 0 || !compass.connected) return;
-      busy = true;
-      navSnapshot({
-        latitude: p.lat,
-        longitude: p.lng,
-        heading: h,
-        ...NAV_CAMERA,
-        quality: 0.45,
-        route: line,
-        stops: r.map((s) => ({ latitude: s.lat, longitude: s.lng })),
-      })
-        .then((snap) => (snap ? compass.sendImage(snap.jpeg, snap.user, h, snap.stops) : undefined))
-        .catch(() => undefined)
-        .finally(() => {
-          busy = false;
-        });
-    }, 1000);
-    return () => clearInterval(id);
-  }, [compassState]);
+    if (compassState !== 'on' || !target) return;
+    const p = latest.current.pos;
+    const line =
+      cardLine ??
+      (p
+        ? [
+            { latitude: p.lat, longitude: p.lng },
+            { latitude: target.lat, longitude: target.lng },
+          ]
+        : null);
+    if (!line) return;
+    compass
+      .sendTheme(themeForHour(new Date().getHours()))
+      .then(() => compass.sendRoute(routeForCard(line, ROUTE_MAX_POINTS), toMap(target)))
+      .catch(() => undefined);
+  }, [compassState, cardLine, target, posKnown]);
+
+  useEffect(() => {
+    if (compassState === 'on' && pos && compass.connected) compass.sendPose(toMap(pos)).catch(() => undefined);
+  }, [compassState, pos]);
 
   // Hikâye tetikleme (geofence)
   useEffect(() => {

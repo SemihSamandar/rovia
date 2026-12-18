@@ -1,10 +1,12 @@
 // ROVIA pusula — Waveshare ESP32-S3-LCD-1.28 (dokunmatiksiz)
 // Protokol: docs/ble-protocol.md
 //
-// Navigasyon ekranı. Telefon, telefondaki navigasyon kamerasıyla aynı eğik (3D) 240x240 JPEG haritayı
-// (rota çizgisi içinde), baktığı yönü (Heading) ve sıradaki manevrayı (Guide) yollar. Kart
-// haritayı yön yukarı gelecek şekilde döndürür; üstte manevra oku ve mesafesi, ortada mavi
-// navigasyon oku, altta durağa kalan mesafe. Kartta titreşim motoru yoktur: Haptic mesajı ekran
+// Navigasyon ekranı (Seyir görünümü). Telefon sıradaki durağa giden gerçek yürüme rotasını
+// (Route), konumunu (Pose), günün saatine göre renk temasını (Theme) ve sıradaki manevrayı
+// (Guide) yollar; konumlar gömülü Tarihi Yarımada haritasının düzlemindedir (map_data.h).
+// Kart sahneyi kendisi 3D çizer (seyir.cpp): gökyüzü, gerçek sokaklar, parklar, rota şeridi,
+// gerçek bina tabanlarından binalar ve kubbeler; üstte manevra oku ve mesafesi, altta durağa
+// kalan mesafe. Rota gelmediyse telefonun yolladığı JPEG harita karesi (ImageBegin/ImageData) gösterilir. Kartta titreşim motoru yoktur: Haptic mesajı ekran
 // kenarında renkli halka olarak gösterilir.
 
 #include <Arduino.h>
@@ -12,6 +14,8 @@
 
 #define LGFX_USE_V1
 #include <LovyanGFX.hpp>
+
+#include "seyir.h"
 
 // ---- Donanım (Waveshare wiki, ESP32-S3-LCD-1.28) ---------------------------
 static const int PIN_LCD_DC = 8;
@@ -88,7 +92,13 @@ enum : uint8_t {
   MSG_IMAGE_DATA = 0x06,
   MSG_GUIDE = 0x07,
   MSG_HEADING = 0x08,
+  MSG_ROUTE_BEGIN = 0x09,
+  MSG_ROUTE_DATA = 0x0A,
+  MSG_POSE = 0x0B,
+  MSG_THEME = 0x0C,
 };
+static const int MAX_ROUTE = 320;
+static const float ROUTE_UNIT = 0.25f;  // rota ve konum birimi: metre
 enum : uint8_t {
   TURN_NONE = 0,
   TURN_STRAIGHT,
@@ -125,7 +135,22 @@ struct State {
   bool hasGuide = false;
   uint8_t turn = TURN_NONE;
   uint16_t guideDistance = 0;
+  uint8_t theme = seyir::DAY;
+  uint8_t poseOrigin = 0;
+  int16_t poseX = 0, poseZ = 0;
+  uint32_t poseSeq = 0;
 };
+
+// Rota alımı (BLE görevi). Tamamlanınca readyRoute'a kopyalanır, loop() sahneyi kurar.
+struct RouteBuf {
+  uint8_t origin = 0;
+  uint16_t count = 0;
+  int16_t stopX = 0, stopZ = 0;
+  int16_t x[MAX_ROUTE], z[MAX_ROUTE];
+};
+static RouteBuf rxRoute, readyRoute;
+static uint16_t rxRouteGot = 0;
+static volatile bool routeReady = false;
 
 // BLE görevi yazar, loop() okur.
 static State shared;
@@ -220,6 +245,31 @@ static void onNavWrite(BLECharacteristic& chr, const BLEConnInfo&) {
   if (d == nullptr || len < 1) return;
 
   switch (d[0]) {
+    case MSG_ROUTE_BEGIN:
+      if (len >= 8) {
+        rxRoute.origin = d[1];
+        rxRoute.count = rdU16(d + 2) > MAX_ROUTE ? MAX_ROUTE : rdU16(d + 2);
+        rxRoute.stopX = rdI16(d + 4);
+        rxRoute.stopZ = rdI16(d + 6);
+        rxRouteGot = 0;
+      }
+      return;
+    case MSG_ROUTE_DATA:
+      if (len >= 4 && d[1] == rxRoute.origin && rxRoute.count > 0) {
+        const uint16_t start = rdU16(d + 2);
+        const size_t n = (len - 4) / 4;
+        for (size_t i = 0; i < n && start + i < rxRoute.count; i++) {
+          rxRoute.x[start + i] = rdI16(d + 4 + i * 4);
+          rxRoute.z[start + i] = rdI16(d + 6 + i * 4);
+          rxRouteGot++;
+        }
+        if (rxRouteGot >= rxRoute.count && !routeReady) {
+          readyRoute = rxRoute;
+          routeReady = true;
+          rxRoute.count = 0;
+        }
+      }
+      return;
     case MSG_IMAGE_BEGIN:
       onImageBegin(d, len);
       return;
@@ -258,6 +308,18 @@ static void onNavWrite(BLECharacteristic& chr, const BLEConnInfo&) {
       break;
     case MSG_HEADING:
       if (len >= 3) shared.heading = rdU16(d + 1) % 360;
+      break;
+    case MSG_POSE:
+      if (len >= 6) {
+        shared.poseOrigin = d[1];
+        shared.poseX = rdI16(d + 2);
+        shared.poseZ = rdI16(d + 4);
+        shared.poseSeq++;
+        shared.idle = false;
+      }
+      break;
+    case MSG_THEME:
+      if (len >= 2 && d[1] <= seyir::DAY) shared.theme = d[1];
       break;
   }
   portEXIT_CRITICAL(&stateMux);
@@ -408,6 +470,32 @@ static void drawTurnIcon(int cx, int cy, uint8_t turn, uint32_t color) {
                       ox - (int)lroundf(px * 9), oy - (int)lroundf(py * 9), color);
 }
 
+static void drawHud(const State& s) {
+  char text[16];
+  canvas.setTextDatum(textdatum_t::middle_center);
+
+  // Üst bant: sıradaki manevra.
+  if (s.hasGuide) {
+    canvas.fillRoundRect(52, 14, 136, 52, 18, C_INK);
+    drawTurnIcon(84, 40, s.turn, C_TEXT);
+    formatDistance(text, sizeof(text), (float)s.guideDistance);
+    canvas.setFont(&fonts::Font4);
+    canvas.setTextColor(C_TEXT);
+    canvas.drawString(text, 142, 41);
+  }
+
+  // Alt hap: durağa kalan mesafe.
+  if (s.hasNav) {
+    formatDistance(text, sizeof(text), (float)s.navDistance);
+    canvas.setFont(&fonts::Font2);
+    const int w = canvas.textWidth(text) + 34;
+    canvas.fillRoundRect(CX - w / 2, 196, w, 24, 12, C_INK);
+    canvas.fillCircle(CX - w / 2 + 12, 208, 4, C_NEXT);
+    canvas.setTextColor(C_TEXT);
+    canvas.drawString(text, CX + 6, 208);
+  }
+}
+
 static void drawMapFrame(const State& s) {
   // Yön yumuşatma (kısa yoldan döner).
   const float turnBy = fmodf(s.heading - viewHeading + 540.0f, 360.0f) - 180.0f;
@@ -458,29 +546,85 @@ static void drawMapFrame(const State& s) {
   canvas.fillTriangle(ux, uy - 11, ux - 9, uy + 8, ux + 9, uy + 8, C_USER);
   canvas.fillTriangle(ux, uy + 3, ux - 9, uy + 9, ux + 9, uy + 9, C_TEXT);
 
-  char text[16];
-  canvas.setTextDatum(textdatum_t::middle_center);
+  drawHud(s);
+}
 
-  // Üst bant: sıradaki manevra.
-  if (s.hasGuide) {
-    canvas.fillRoundRect(52, 14, 136, 52, 18, C_INK);
-    drawTurnIcon(84, 40, s.turn, C_TEXT);
-    formatDistance(text, sizeof(text), (float)s.guideDistance);
-    canvas.setFont(&fonts::Font4);
-    canvas.setTextColor(C_TEXT);
-    canvas.drawString(text, 142, 41);
-  }
+// ---- Seyir görünümü ------------------------------------------------------------------
+static uint32_t renderMicros = 0;
+static bool seyirReady = false;     // rota kuruldu
+static uint8_t routeOrigin = 0;
+static uint32_t seenPoseSeq = 0;
+static seyir::Pt poseFrom = {0, 0}, poseTo = {0, 0};
+static uint32_t poseAt = 0, poseDur = 1000;
+static float camHeading = 0;        // radyan
+static uint32_t lastSeyirAt = 0;
+static bool hasPose = false;
 
-  // Alt hap: durağa kalan mesafe.
-  if (s.hasNav) {
-    formatDistance(text, sizeof(text), (float)s.navDistance);
-    canvas.setFont(&fonts::Font2);
-    const int w = canvas.textWidth(text) + 34;
-    canvas.fillRoundRect(CX - w / 2, 196, w, 24, 12, C_INK);
-    canvas.fillCircle(CX - w / 2 + 12, 208, 4, C_NEXT);
-    canvas.setTextColor(C_TEXT);
-    canvas.drawString(text, CX + 6, 208);
+// Yeni rota geldiyse sahneyi kur.
+static void takeRoute() {
+  if (!routeReady) return;
+  static seyir::Pt pts[MAX_ROUTE];
+  const int n = readyRoute.count;
+  for (int i = 0; i < n; i++) pts[i] = {readyRoute.x[i] * ROUTE_UNIT, readyRoute.z[i] * ROUTE_UNIT};
+  const uint32_t t0 = millis();
+  seyir::setRoute(pts, n, {readyRoute.stopX * ROUTE_UNIT, readyRoute.stopZ * ROUTE_UNIT});
+  if (readyRoute.origin != routeOrigin) hasPose = false;  // başka başlangıç noktası: konumu yeniden al
+  routeOrigin = readyRoute.origin;
+  seyirReady = seyir::hasRoute();
+  routeReady = false;
+  Serial.printf("[rovia] rota %d nokta, sahne %lu ms\n", n, (unsigned long)(millis() - t0));
+}
+
+// Konumu iki bildirim arasında doğrusal yürüt (telefon ~1 sn'de bir yollar; kart ~20 kare çizer).
+static seyir::Pt currentPose(const State& s, uint32_t now) {
+  if (s.poseSeq != seenPoseSeq && s.poseOrigin == routeOrigin) {
+    const seyir::Pt to = {s.poseX * ROUTE_UNIT, s.poseZ * ROUTE_UNIT};
+    if (!hasPose) {
+      poseFrom = poseTo = to;
+      poseDur = 1000;
+      camHeading = seyir::headingAt(seyir::along(to) + 10);
+    } else {
+      const float f = fminf(1.0f, (float)(now - poseAt) / poseDur);
+      poseFrom = {poseFrom.x + (poseTo.x - poseFrom.x) * f, poseFrom.z + (poseTo.z - poseFrom.z) * f};
+      poseTo = to;
+      const uint32_t gap = now - poseAt;
+      poseDur = gap < 300 ? 300 : (gap > 2000 ? 2000 : gap);
+    }
+    poseAt = now;
+    seenPoseSeq = s.poseSeq;
+    hasPose = true;
   }
+  const float f = fminf(1.0f, (float)(now - poseAt) / poseDur);
+  return {poseFrom.x + (poseTo.x - poseFrom.x) * f, poseFrom.z + (poseTo.z - poseFrom.z) * f};
+}
+
+static bool hasPoseFor(const State& s) { return s.poseSeq > 0 && s.poseOrigin == routeOrigin; }
+
+static void canvasSpan(int y, int x, int w, uint32_t rgb) { canvas.drawFastHLine(x, y, w, rgb); }
+
+static void drawSeyirFrame(const State& s, uint32_t now) {
+  const seyir::Pt user = currentPose(s, now);
+  // Kamera rotanın biraz ilerisine bakar; dönüşlerde yumuşakça döner.
+  const float dt = fminf(0.2f, (now - lastSeyirAt) / 1000.0f);
+  lastSeyirAt = now;
+  const float target = seyir::headingAt(seyir::along(user) + 10);
+  const float diff = remainderf(target - camHeading, 6.2831853f);
+  camHeading = remainderf(camHeading + diff * (1 - expf(-dt * 3.0f)), 6.2831853f);
+
+  int ux = CX, uy = 170;
+  const uint32_t t0 = micros();
+  seyir::render(canvasSpan, user, camHeading, (seyir::Palette)s.theme, now / 1000.0f, &ux, &uy);
+  renderMicros = micros() - t0;
+
+  // Kullanıcı: Seyir'in navigasyon oku.
+  const uint32_t ink = 0x091731, white = 0xF5FEFF, blue = 0x118DF8;
+  canvas.fillTriangle(ux, uy - 17, ux - 14, uy + 14, ux, uy + 8, ink);
+  canvas.fillTriangle(ux, uy - 17, ux + 14, uy + 14, ux, uy + 8, ink);
+  canvas.fillTriangle(ux, uy - 13, ux - 11, uy + 10, ux, uy + 5, white);
+  canvas.fillTriangle(ux, uy - 13, ux + 11, uy + 10, ux, uy + 5, 0x9AE9FF);
+  canvas.fillTriangle(ux, uy - 5, ux - 4, uy + 5, ux + 4, uy + 5, blue);
+
+  drawHud(s);
 }
 
 static void drawFlash(uint8_t kind) {
@@ -521,6 +665,7 @@ static void logState() {
   const uint32_t now = millis();
   if (now - last < 1000) return;
   last = now;
+  Serial.printf("[rovia] seyir=%d render=%lums ", (int)seyir::hasRoute(), (unsigned long)(renderMicros / 1000));
   Serial.printf("[rovia] conn=%d img=%d frames=%lu dropped=%lu decodeFail=%lu rx=%lu/%u stops=%u psram=%lu\n",
                 (int)connected, (int)hasImage, (unsigned long)statFrames, (unsigned long)statDropped,
                 (unsigned long)statDecodeFail, (unsigned long)rxGot, rxSize, shownOverlay.n,
@@ -567,6 +712,7 @@ void loop() {
   pollButton();
   logState();
   if (decodePending()) dirty = true;
+  takeRoute();
 
   const uint32_t now = millis();
   if (now - lastFrame < 50) {
@@ -600,15 +746,21 @@ void loop() {
   static uint32_t lastPush = 0;
   static bool wasFlashing = false;
   const bool rotating = hasImage && fabsf(fmodf(s.heading - viewHeading + 540.0f, 360.0f) - 180.0f) > 0.5f;
-  if (!dirty && !flashing && !wasFlashing && !rotating && now - lastPush < 250) return;
+  // Seyir sahnesi sürekli canlı (konum yürür, oklar akar): her karede çiz.
+  const bool live = connected && seyirReady && hasPoseFor(s);
+  if (!live && !dirty && !flashing && !wasFlashing && !rotating && now - lastPush < 250) return;
   wasFlashing = flashing;
   dirty = false;
   lastPush = now;
 
   if (!connected) {
     hasImage = false;
+    seyirReady = false;
+    hasPose = false;
     viewHeading = s.heading;
     drawMessage("ROVIA", "Telefon bekleniyor");
+  } else if (live) {
+    drawSeyirFrame(s, now);
   } else if (!hasImage) {
     drawMessage("ROVIA", "Harita geliyor...");
   } else {

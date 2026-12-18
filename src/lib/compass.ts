@@ -22,7 +22,32 @@ export enum MsgType {
   ImageData = 0x06,
   Guide = 0x07,
   Heading = 0x08,
+  RouteBegin = 0x09,
+  RouteData = 0x0a,
+  Pose = 0x0b,
+  Theme = 0x0c,
 }
+
+/** Kartın renk teması (Seyir görünümü). */
+export enum Theme {
+  Dusk = 0,
+  Night = 1,
+  Day = 2,
+}
+
+/** Harita düzleminde nokta, metre: x doğu, z kuzey (bkz. cardMap.ts). */
+export interface MapPoint {
+  x: number;
+  z: number;
+}
+
+/** Rota ve konum birimi: 0,25 m (i16 ile ±8 km). */
+const MAP_UNIT = 0.25;
+const mapI16 = (m: number) => i16(m / MAP_UNIT);
+/** Kartın tek seferde aldığı en çok rota noktası. */
+export const ROUTE_MAX_POINTS = 320;
+/** Harita düzlemi tek ve sabit (Tarihi Yarımada); mesajlardaki başlangıç kimliği. */
+const MAP_ORIGIN_ID = 1;
 
 export enum Haptic {
   TurnLeft = 0x01,
@@ -123,6 +148,27 @@ export function encodeGuide(turn: Turn, distanceM: number): string {
 export function encodeHeading(headingDeg: number): string {
   const h = Math.round(((headingDeg % 360) + 360) % 360) % 360;
   return toBase64([MsgType.Heading, h & 0xff, h >> 8]);
+}
+
+/** [type][origin u8][count u16][stopX i16][stopZ i16] */
+export function encodeRouteBegin(count: number, stop: MapPoint): string {
+  return toBase64([MsgType.RouteBegin, MAP_ORIGIN_ID, count & 0xff, count >> 8, ...mapI16(stop.x), ...mapI16(stop.z)]);
+}
+
+/** [type][origin u8][start u16] then n × [x i16][z i16] */
+export function encodeRouteData(start: number, points: MapPoint[]): string {
+  const bytes = [MsgType.RouteData, MAP_ORIGIN_ID, start & 0xff, start >> 8];
+  for (const p of points) bytes.push(...mapI16(p.x), ...mapI16(p.z));
+  return toBase64(bytes);
+}
+
+/** [type][origin u8][x i16][z i16] */
+export function encodePose(p: MapPoint): string {
+  return toBase64([MsgType.Pose, MAP_ORIGIN_ID, ...mapI16(p.x), ...mapI16(p.z)]);
+}
+
+export function encodeTheme(theme: Theme): string {
+  return toBase64([MsgType.Theme, theme]);
 }
 
 export function encodeHaptic(kind: Haptic): string {
@@ -240,6 +286,26 @@ class CompassClient {
 
   sendHeading(headingDeg: number) {
     return this.write(encodeHeading(headingDeg));
+  }
+
+  /** Sıradaki durağa giden rota ve durak (harita düzleminde). Parçalar MTU'ya göre bölünür. */
+  async sendRoute(points: MapPoint[], stop: MapPoint) {
+    if (!this.device) return;
+    const pts = points.slice(0, ROUTE_MAX_POINTS);
+    const per = Math.floor((Math.max(20, this.device.mtu - 3) - 4) / 4);
+    await this.write(encodeRouteBegin(pts.length, stop));
+    for (let i = 0; i < pts.length; i += per) {
+      if (!this.device) return;
+      await this.write(encodeRouteData(i, pts.slice(i, i + per)));
+    }
+  }
+
+  sendPose(p: MapPoint) {
+    return this.write(encodePose(p));
+  }
+
+  sendTheme(theme: Theme) {
+    return this.write(encodeTheme(theme));
   }
 
   vibrate(kind: Haptic) {

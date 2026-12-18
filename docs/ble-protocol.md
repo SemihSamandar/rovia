@@ -1,4 +1,4 @@
-# ROVIA Pusula — BLE Protokolü (v0.4)
+# ROVIA Pusula — BLE Protokolü (v0.5)
 
 Telefon **merkezdir** (BLE central); pusula (ESP32) **çevre birimidir** (peripheral).
 Bütün hesap telefonda yapılır. Pusula yalnızca gösterir, titreşir ve düğme olaylarını geri yollar.
@@ -28,6 +28,10 @@ Bütün hesap telefonda yapılır. Pusula yalnızca gösterir, titreşir ve dü�
 | `0x06` ImageData | `u8 frame`, `u16 offset`, ardından JPEG baytları | Karenin bir parçası |
 | `0x07` Guide | `u8 turn`, `u16 distance` (metre) | Sıradaki manevra ve ona kalan yol. `turn`: `0` yok, `1` düz, `2` hafif sola, `3` sola, `4` keskin sola, `5` hafif sağa, `6` sağa, `7` keskin sağa, `8` geri dön, `9` varış |
 | `0x08` Heading | `u16 heading` (0–359°, kuzeyden) | Kullanıcının baktığı yön. Kart haritayı bu yön yukarı gelecek şekilde döndürür. |
+| `0x09` RouteBegin | `u8 origin`, `u16 count`, `i16 stopX`, `i16 stopZ` | Seyir görünümü için yeni rota başlıyor: `count` nokta gelecek. Durak harita düzleminde. |
+| `0x0A` RouteData | `u8 origin`, `u16 start`, ardından `n` × (`i16 x`, `i16 z`) | Rota noktaları, `start` sıradan itibaren. En çok 320 nokta. |
+| `0x0B` Pose | `u8 origin`, `i16 x`, `i16 z` | Kullanıcının konumu (~1 Hz); kart iki bildirim arasını yürütür. |
+| `0x0C` Theme | `u8 theme` | Renk teması: `0` gün batımı, `1` gece, `2` gündüz. |
 
 Örnek: yön 135°, mesafe 420 m → `01 87 00 A4 01`
 
@@ -51,3 +55,19 @@ Tek bayt: `1` onay · `2` geç · `3` duraklat/devam
 - Waveshare ESP32-S3-LCD-1.28 (firmware: `firmware/rovia-compass/`): titreşim motoru olmadığı için Haptic ekranda renkli halka olarak gösterilir. Tek düğme BOOT'tur: kısa basış `2` (geç), uzun basış `3` (duraklat/devam).
 - Ok ±60°'den fazla saparsa kısa titreşim (dönüş uyarısı) pusulada yerel olarak üretilebilir.
 - Sofra modu hoparlörü: v0'da çeviri telefonun hoparlöründen okunur; pusulaya ses aktarımı sonraki sürüm.
+
+## Seyir görünümü (v0.5)
+
+Kart, Tarihi Yarımada'nın sokaklarını, parklarını ve bina tabanlarını firmware'e gömülü taşır
+(`firmware/rovia-compass/src/map_data.h`, OpenStreetMap verisinden `tools/make_map.py` ile üretilir;
+© OpenStreetMap katkıcıları, ODbL). Sahneyi kendisi 3D çizer; telefon yalnızca rotayı, konumu,
+temayı ve manevrayı yollar. Görüntü (`0x05`/`0x06`) gerekmez.
+
+- Harita düzlemi: başlangıç `41.0110 K, 28.9675 D`; `x = (boylam − 28.9675) × 111320 × cos(41.011°)`,
+  `z = (enlem − 41.011) × 111320` metre (x doğu, z kuzey). Mesajlarda birim **0,25 m** (`i16`).
+- `origin` şimdilik hep `1` (tek harita). Kart, rotası olmayan bir `origin` için konumu yok sayar.
+- Rota sıradaki durağa giden yürüme rotasıdır; durak değişince ya da rota yenilenince yeniden gönderilir.
+- Kart kamerayı rotanın ~10 m ilerisindeki yöne çevirir; `Heading` (0x08) bu görünümde kullanılmaz.
+
+Örnek: 2 noktalı rota, durak (100 m, −40 m) → `09 01 02 00 90 01 60 FF`, ardından
+`0A 01 00 00 00 00 00 00 90 01 60 FF`; konum (12,5 m, −3 m) → `0B 01 32 00 F4 FF`.
