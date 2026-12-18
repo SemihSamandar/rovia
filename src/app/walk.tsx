@@ -7,7 +7,19 @@ import MapView, { Marker, Polyline } from 'react-native-maps';
 import { walkingRoute, type Coordinate, type WalkingRoute } from '../../modules/rovia-directions';
 import { Button, Muted, Screen, colors } from '../components/ui';
 import { routeForCard, themeForHour, toMap } from '../lib/cardMap';
-import { compass, Haptic, ROUTE_MAX_POINTS, Turn, type ButtonEvent } from '../lib/compass';
+import {
+  CardView,
+  compass,
+  compassEvents,
+  Haptic,
+  logCompass,
+  onCompassEvent,
+  ROUTE_MAX_POINTS,
+  Turn,
+  type ButtonEvent,
+  type CompassEvent,
+} from '../lib/compass';
+import { storyFor } from '../data/narration';
 import { bearing, destination, distance, formatDistance } from '../lib/geo';
 import { NAV_CAMERA, nextManeuver, stepIndices, TURN_GLYPH } from '../lib/navigation';
 import type { LatLng } from '../lib/types';
@@ -40,6 +52,12 @@ export default function WalkScreen() {
   }, [demo]);
   const [paused, setPaused] = useState(false);
   const [compassState, setCompassState] = useState<'off' | 'on' | 'missing'>('off');
+  // Kartın harita görünümü: Seyir (takip kamerası) ya da yukarıdan yürüyüş.
+  const [cardView, setCardView] = useState<CardView>(CardView.Seyir);
+  // Telefon–pusula olay günlüğü (demo sırasında izlemek için).
+  const [showLog, setShowLog] = useState(false);
+  const [events, setEvents] = useState<CompassEvent[]>(() => compassEvents());
+  useEffect(() => onCompassEvent(() => setEvents(compassEvents())), []);
   const [error, setError] = useState<string | null>(null);
   const toldStory = useRef(new Set<string>());
 
@@ -155,6 +173,10 @@ export default function WalkScreen() {
       { duration: 400 },
     );
   }, [pos, heading]);
+
+  useEffect(() => {
+    if (compassState === 'on' && compass.connected) compass.sendView(cardView).catch(() => undefined);
+  }, [compassState, cardView]);
 
   // Karta yön ve manevra
   const headingDeg = Math.round(heading);
@@ -328,9 +350,15 @@ export default function WalkScreen() {
     if (dist <= target.storyRadius && !toldStory.current.has(target.id)) {
       toldStory.current.add(target.id);
       if (compass.connected) compass.vibrate(Haptic.Arrived).catch(() => undefined);
-      Speech.speak(target.story[lang], { language: contentSpeech(profile.lang) });
+      // Mevsimlik, samimi anlatım; yapının sağda mı solda mı kaldığı yürüme yönüne göre.
+      const text = storyFor(target, lang, { from: latest.current.pos, walkHeading: latest.current.heading });
+      logCompass('info', `varış: ${target.name[lang]}, anlatım başladı`);
+      Speech.speak(text, {
+        language: contentSpeech(profile.lang),
+        onDone: () => logCompass('info', `anlatım bitti: ${target.name[lang]}`),
+      });
     }
-  }, [dist, target, lang, paused]);
+  }, [dist, target, lang, paused, profile.lang]);
 
   useEffect(() => {
     if (paused) Speech.stop();
@@ -376,6 +404,19 @@ export default function WalkScreen() {
         </View>
       </View>
       {compassState === 'missing' && <Muted>{t.compassMissing}</Muted>}
+      {compassState === 'on' && (
+        <View style={styles.row}>
+          {VIEW_CHOICES.map((v) => (
+            <View key={v.view} style={{ flex: 1 }}>
+              <Button
+                label={v.label[lang]}
+                onPress={() => setCardView(v.view)}
+                variant={cardView === v.view ? 'primary' : 'ghost'}
+              />
+            </View>
+          ))}
+        </View>
+      )}
       {error && <Text style={{ color: colors.accent }}>{error}</Text>}
 
       {maneuver && (
@@ -435,12 +476,36 @@ export default function WalkScreen() {
         </View>
       </View>
       {target.sofra && <Button label={t.sofra} onPress={() => router.push('/sofra')} />}
+
+      <Button
+        label={(showLog ? '▾ ' : '▸ ') + (lang === 'tr' ? 'Pusula günlüğü' : 'Compass log') + ` (${events.length})`}
+        onPress={() => setShowLog((v) => !v)}
+        variant="ghost"
+      />
+      {showLog && (
+        <View style={styles.log}>
+          {events.length === 0 && <Text style={styles.logLine}>—</Text>}
+          {events
+            .slice(-30)
+            .reverse()
+            .map((e, i) => (
+              <Text key={`${e.at}-${i}`} style={[styles.logLine, e.dir === 'rx' && styles.logRx, e.dir === 'info' && styles.logInfo]}>
+                {new Date(e.at).toLocaleTimeString().slice(0, 8)} {e.dir === 'tx' ? '→' : e.dir === 'rx' ? '←' : '•'} {e.text}
+              </Text>
+            ))}
+        </View>
+      )}
       </ScrollView>
     </Screen>
   );
 }
 
 const ROUTE_COLOR = '#1A73E8';
+/** Kart görünümü seçenekleri (Pusula–Seyir firmware'i). */
+const VIEW_CHOICES: { view: CardView; label: Record<'tr' | 'en', string> }[] = [
+  { view: CardView.Seyir, label: { tr: 'Seyir', en: 'Chase' } },
+  { view: CardView.Walk, label: { tr: 'Yürüyüş', en: 'Top view' } },
+];
 /** Demo yürüyüş hızı (m/sn); gerçek yürüyüş ~1,4. Demo biraz hızlı ki bekletmesin. */
 const DEMO_SPEED = 2.5;
 /** Demo, durağa bundan uzaksan durağın bu kadar uzağından başlar (metre). */
@@ -494,4 +559,8 @@ const styles = StyleSheet.create({
     borderColor: '#fff',
   },
   row: { flexDirection: 'row', gap: 10 },
+  log: { backgroundColor: '#10141A', borderRadius: 12, padding: 10, gap: 2 },
+  logLine: { color: '#9FD3FF', fontSize: 12, fontFamily: 'Menlo' },
+  logRx: { color: '#FFD58A' },
+  logInfo: { color: '#9BE59B' },
 });

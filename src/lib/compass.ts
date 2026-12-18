@@ -26,6 +26,55 @@ export enum MsgType {
   RouteData = 0x0a,
   Pose = 0x0b,
   Theme = 0x0c,
+  View = 0x0d,
+}
+
+/**
+ * Kartın harita görünümü (0x0D, v0.6). Pusula–Seyir firmware'i Tarihi Yarımada'yı 3B çizer:
+ * Seyir = Seyir.html takip kamerası (arkadan, sokak hizasında); Walk/Detail/Overview = yukarıdan.
+ */
+export enum CardView {
+  Walk = 0,
+  Detail = 1,
+  Overview = 2,
+  Seyir = 3,
+}
+
+export function encodeView(view: CardView): string {
+  return toBase64([MsgType.View, view]);
+}
+
+// ---- Olay günlüğü ---------------------------------------------------------------
+// Demo sırasında telefon–pusula trafiğini izlemek için: uygulamadaki günlük paneli ve
+// Metro terminali ("[pusula] ..." satırları) aynı olayları gösterir.
+export interface CompassEvent {
+  at: number;
+  dir: 'tx' | 'rx' | 'info';
+  text: string;
+}
+const eventListeners = new Set<(e: CompassEvent) => void>();
+const eventHistory: CompassEvent[] = [];
+export function compassEvents(): CompassEvent[] {
+  return eventHistory.slice();
+}
+export function onCompassEvent(fn: (e: CompassEvent) => void): () => void {
+  eventListeners.add(fn);
+  return () => void eventListeners.delete(fn);
+}
+export function logCompass(dir: CompassEvent['dir'], text: string) {
+  const e = { at: Date.now(), dir, text };
+  eventHistory.push(e);
+  if (eventHistory.length > 100) eventHistory.shift();
+  console.log(`[pusula] ${dir} ${text}`);
+  eventListeners.forEach((fn) => fn(e));
+}
+const lastLogged: Record<string, number> = {};
+/** Sık gelen mesajlar (konum, yön) en çok `everyMs`'de bir yazılır. */
+function logThrottled(key: string, everyMs: number, text: string) {
+  const now = Date.now();
+  if (now - (lastLogged[key] ?? 0) < everyMs) return;
+  lastLogged[key] = now;
+  logCompass('tx', text);
 }
 
 /** Kartın renk teması (Seyir görünümü). */
@@ -238,9 +287,12 @@ class CompassClient {
       if (err || !ch?.value) return;
       const code = atob(ch.value).charCodeAt(0);
       const ev = BUTTONS[code];
+      logCompass('rx', `düğme ${code} (${ev ?? '?'})`);
       if (ev) onButton(ev);
     });
+    logCompass('info', `bağlandı: ${dev.localName ?? dev.name ?? dev.id} (MTU ${dev.mtu})`);
     dev.onDisconnected(() => {
+      logCompass('info', 'bağlantı koptu');
       this.buttonSub?.remove();
       this.device = null;
       onDisconnect?.();
@@ -254,6 +306,7 @@ class CompassClient {
   }
 
   sendNav(bearingDeg: number, distanceM: number) {
+    logThrottled('nav', 5000, `Nav ${Math.round(bearingDeg)}° ${Math.round(distanceM)} m`);
     return this.write(encodeNav(bearingDeg, distanceM));
   }
 
@@ -281,6 +334,7 @@ class CompassClient {
   }
 
   sendGuide(turn: Turn, distanceM: number) {
+    logCompass('tx', `Guide ${Turn[turn]} ${Math.round(distanceM)} m`);
     return this.write(encodeGuide(turn, distanceM));
   }
 
@@ -293,6 +347,7 @@ class CompassClient {
     if (!this.device) return;
     const pts = points.slice(0, ROUTE_MAX_POINTS);
     const per = Math.floor((Math.max(20, this.device.mtu - 3) - 4) / 4);
+    logCompass('tx', `Route ${pts.length} nokta → durak (${Math.round(stop.x)}, ${Math.round(stop.z)})`);
     await this.write(encodeRouteBegin(pts.length, stop));
     for (let i = 0; i < pts.length; i += per) {
       if (!this.device) return;
@@ -301,15 +356,23 @@ class CompassClient {
   }
 
   sendPose(p: MapPoint) {
+    logThrottled('pose', 3000, `Pose (${p.x.toFixed(1)}, ${p.z.toFixed(1)})`);
     return this.write(encodePose(p));
   }
 
   sendTheme(theme: Theme) {
+    logCompass('tx', `Theme ${Theme[theme]}`);
     return this.write(encodeTheme(theme));
   }
 
   vibrate(kind: Haptic) {
+    logCompass('tx', `Haptic ${Haptic[kind]}`);
     return this.write(encodeHaptic(kind));
+  }
+
+  sendView(view: CardView) {
+    logCompass('tx', `View ${CardView[view]}`);
+    return this.write(encodeView(view));
   }
 
   async disconnect() {

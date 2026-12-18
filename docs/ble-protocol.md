@@ -1,4 +1,4 @@
-# ROVIA Pusula — BLE Protokolü (v0.5)
+# ROVIA Pusula — BLE Protokolü (v0.6)
 
 Telefon **merkezdir** (BLE central); pusula (ESP32) **çevre birimidir** (peripheral).
 Bütün hesap telefonda yapılır. Pusula yalnızca gösterir, titreşir ve düğme olaylarını geri yollar.
@@ -32,6 +32,7 @@ Bütün hesap telefonda yapılır. Pusula yalnızca gösterir, titreşir ve dü�
 | `0x0A` RouteData | `u8 origin`, `u16 start`, ardından `n` × (`i16 x`, `i16 z`) | Rota noktaları, `start` sıradan itibaren. En çok 320 nokta. |
 | `0x0B` Pose | `u8 origin`, `i16 x`, `i16 z` | Kullanıcının konumu (~1 Hz); kart iki bildirim arasını yürütür. |
 | `0x0C` Theme | `u8 theme` | Renk teması: `0` gün batımı, `1` gece, `2` gündüz. |
+| `0x0D` View | `u8 view` | Kart harita görünümü (v0.6): `0` yürüyüş (yukarıdan 3B), `1` detay, `2` genel, `3` Seyir (arkadan takip kamerası). Eski firmware yok sayar. |
 
 Örnek: yön 135°, mesafe 420 m → `01 87 00 A4 01`
 
@@ -70,3 +71,18 @@ eklenecek ve bu verilerle çizilecek (`firmware/rovia-compass/src/main.cpp`, `dr
 
 Örnek: 2 noktalı rota, durak (100 m, −40 m) → `09 01 02 00 90 01 60 FF`, ardından
 `0A 01 00 00 00 00 00 00 90 01 60 FF`; konum (12,5 m, −3 m) → `0B 01 32 00 F4 FF`.
+
+## Pusula–Seyir firmware'i (v0.6)
+
+`firmware/pusula-seyir/` Tarihi Yarımada'nın 3B haritasını (OpenStreetMap binaları, 32 m karolar) kartın
+flash belleğinde taşır ve bu protokolle telefondan gelen rotayı haritanın üzerine çizer.
+
+- Rota (`0x09`/`0x0A`) kartın kendi düzlemine çevrilir; konum (`0x0B`) rotaya izdüşürülür ve kamera
+  oraya kayar. Rota gelmeden önce kart pilot rotada (Ayasofya → Galata Kulesi) demo yürüyüşü yapar.
+- Rotanın sonundaki durak kırmızı iğneyle işaretlenir; durak Ayasofya, Gülhane, Sirkeci, Yeni Cami,
+  Galata Köprüsü ya da Galata Kulesi'ne 160 m'den yakınsa adı etikette yazar.
+- `0x07` Guide: üstteki dönüş rozeti (sol/sağ ve mesafe). `0x02` Haptic: `3` ekranda "Vardınız" kartı,
+  `1`/`2` ekran kenarında sol/sağ ışık. `0x0C` Theme: `0` gün batımı, `1` gece, `2` gündüz renkleri.
+  `0x03` Idle: kart demo rotasına döner. `0x01` Nav ve `0x08` Heading kayda geçer, çizimi değiştirmez.
+- BOOT düğmesi: tek basış `3` (duraklat/devam), uzun basış `2` (durağı geç), çift basış kartta görünüm değiştirir.
+- Üstteki nokta: gri bağlı değil, mavi bağlı, turuncu 6 sn'dir konum gelmiyor.
