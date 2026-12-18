@@ -1,5 +1,5 @@
 import { distance, walkMinutes } from './geo';
-import type { DayPlan, Interest, LatLng, Poi, Profile, RouteStop } from './types';
+import { MAX_TRIP_DAYS, type DayPlan, type Interest, type LatLng, type Poi, type Profile, type RouteStop } from './types';
 
 /**
  * Rota planlayıcı.
@@ -30,19 +30,41 @@ function isOpen(poi: Poi, arriveAt: number): boolean {
   return arriveAt >= poi.opens && arriveAt + poi.visitMin <= poi.closes;
 }
 
+/**
+ * Sırası belli duraklara saat yazar (yapay zekâ rotası için): 09:00'da
+ * başlangıç noktasından yürür, kapalı mekânın açılmasını bekler.
+ */
+export function scheduleDay(pois: Poi[], start: LatLng): RouteStop[] {
+  const stops: RouteStop[] = [];
+  let here = start;
+  let clock = DAY_START;
+  for (const poi of pois) {
+    const walk = walkMinutes(here, poi);
+    const arriveAt = Math.max(clock + walk, poi.opens);
+    stops.push({ poi, arriveAt, walkMin: walk });
+    clock = arriveAt + poi.visitMin;
+    here = poi;
+  }
+  return stops;
+}
+
 export class HeuristicPlanner implements RoutePlanner {
   async plan(profile: Profile, pois: Poi[], start: LatLng): Promise<DayPlan[]> {
     const remaining = new Set(pois.map((p) => p.id));
     const byId = new Map(pois.map((p) => [p.id, p]));
     const days: DayPlan[] = [];
+    // Seçilen gün kadar rota (en fazla 5). Mekânlar günlere dengeli bölünür ki
+    // ilk günler hepsini tüketip son günler boş kalmasın.
+    const dayCount = Math.min(MAX_TRIP_DAYS, Math.max(1, Math.round(profile.days) || 1));
+    const perDay = Math.min(STOPS_PER_DAY, Math.max(1, Math.ceil(pois.length / dayCount)));
 
-    for (let day = 1; day <= Math.max(1, profile.days) && remaining.size; day++) {
+    for (let day = 1; day <= dayCount; day++) {
       const stops: RouteStop[] = [];
       let here = start;
       let clock = DAY_START;
       let hadMeal = false;
 
-      while (stops.length < STOPS_PER_DAY) {
+      while (stops.length < perDay) {
         let best: { poi: Poi; value: number; walk: number } | null = null;
 
         for (const id of remaining) {
@@ -66,7 +88,7 @@ export class HeuristicPlanner implements RoutePlanner {
         remaining.delete(best.poi.id);
       }
 
-      if (!stops.length) break;
+      if (!stops.length) break; // mekân bitti (veri çok azsa)
       days.push({ day, stops, approved: false });
     }
     return days;

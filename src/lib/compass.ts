@@ -17,6 +17,11 @@ export enum MsgType {
   Nav = 0x01,
   Haptic = 0x02,
   Idle = 0x03,
+  // 0x04: v0.1'deki vektör harita, kaldırıldı.
+  ImageBegin = 0x05,
+  ImageData = 0x06,
+  Guide = 0x07,
+  Heading = 0x08,
 }
 
 export enum Haptic {
@@ -39,6 +44,87 @@ export function encodeNav(bearingDeg: number, distanceM: number): string {
   return toBase64([MsgType.Nav, b & 0xff, b >> 8, d & 0xff, d >> 8]);
 }
 
+/** Kart görüntüsündeki piksel konumu (0–239; dışarıda da olabilir). */
+export interface ImagePoint {
+  x: number;
+  y: number;
+}
+
+export const IMAGE_MAX_POINTS = 16;
+
+function i16(v: number): [number, number] {
+  const u = Math.min(32767, Math.max(-32768, Math.round(v))) & 0xffff;
+  return [u & 0xff, u >> 8];
+}
+
+/**
+ * [type][frame u8][size u16 LE][userX i16][userY i16][heading u16][n u8] then n × [x i16 LE][y i16 LE];
+ * point 0 is the next stop.
+ */
+export function encodeImageBegin(
+  frame: number,
+  size: number,
+  user: ImagePoint,
+  headingDeg: number,
+  points: ImagePoint[],
+  maxPoints = IMAGE_MAX_POINTS,
+): string {
+  const pts = points.slice(0, maxPoints);
+  const h = Math.round(((headingDeg % 360) + 360) % 360) % 360;
+  const bytes = [
+    MsgType.ImageBegin,
+    frame & 0xff,
+    size & 0xff,
+    (size >> 8) & 0xff,
+    ...i16(user.x),
+    ...i16(user.y),
+    h & 0xff,
+    h >> 8,
+    pts.length,
+  ];
+  for (const p of pts) bytes.push(...i16(p.x), ...i16(p.y));
+  return toBase64(bytes);
+}
+
+/** [type][frame u8][offset u16 LE] then JPEG bytes. */
+export function encodeImageData(frame: number, offset: number, chunk: Uint8Array): string {
+  return toBase64([MsgType.ImageData, frame & 0xff, offset & 0xff, (offset >> 8) & 0xff, ...chunk]);
+}
+
+function base64ToBytes(b64: string): Uint8Array {
+  // iOS snapshot base64'ü satır sonlu gelir.
+  const bin = atob(b64.replace(/[\r\n]/g, ''));
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+/** Manevra türü (Guide mesajı). */
+export enum Turn {
+  None = 0,
+  Straight = 1,
+  SlightLeft = 2,
+  Left = 3,
+  SharpLeft = 4,
+  SlightRight = 5,
+  Right = 6,
+  SharpRight = 7,
+  UTurn = 8,
+  Arrive = 9,
+}
+
+/** [type][turn u8][distance m u16 LE] */
+export function encodeGuide(turn: Turn, distanceM: number): string {
+  const d = Math.min(0xffff, Math.max(0, Math.round(distanceM)));
+  return toBase64([MsgType.Guide, turn, d & 0xff, d >> 8]);
+}
+
+/** [type][heading u16 LE] */
+export function encodeHeading(headingDeg: number): string {
+  const h = Math.round(((headingDeg % 360) + 360) % 360) % 360;
+  return toBase64([MsgType.Heading, h & 0xff, h >> 8]);
+}
+
 export function encodeHaptic(kind: Haptic): string {
   return toBase64([MsgType.Haptic, kind]);
 }
@@ -57,6 +143,7 @@ class CompassClient {
   private manager: BleManager | null = null;
   private device: Device | null = null;
   private buttonSub: Subscription | null = null;
+  private frame = 0;
 
   private get ble(): BleManager {
     // Lazily created: BLE native module exists only in a development build.
@@ -68,7 +155,11 @@ class CompassClient {
     return this.device !== null;
   }
 
-  async connect(onButton: (e: ButtonEvent) => void, timeoutMs = 10000): Promise<string> {
+  async connect(
+    onButton: (e: ButtonEvent) => void,
+    onDisconnect?: () => void,
+    timeoutMs = 10000,
+  ): Promise<string> {
     if (!(await requestAndroidPermissions())) throw new Error('bluetooth-permission-denied');
 
     const found = await new Promise<Device>((resolve, reject) => {
@@ -83,7 +174,8 @@ class CompassClient {
           reject(err);
           return;
         }
-        if (dev?.name?.startsWith(COMPASS_NAME_PREFIX)) {
+        // iOS'ta ilk keşifte `name` boş gelebilir; reklamdaki ad `localName`'dedir.
+        if ((dev?.localName ?? dev?.name)?.startsWith(COMPASS_NAME_PREFIX)) {
           clearTimeout(timer);
           this.ble.stopDeviceScan();
           resolve(dev);
@@ -91,7 +183,8 @@ class CompassClient {
       });
     });
 
-    const dev = await found.connect();
+    // Android varsayılan MTU'su 23'tür; harita mesajı için büyütülür (iOS kendisi anlaşır).
+    const dev = await found.connect({ requestMTU: 185 });
     await dev.discoverAllServicesAndCharacteristics();
     this.device = dev;
 
@@ -104,8 +197,9 @@ class CompassClient {
     dev.onDisconnected(() => {
       this.buttonSub?.remove();
       this.device = null;
+      onDisconnect?.();
     });
-    return dev.name ?? dev.id;
+    return dev.localName ?? dev.name ?? dev.id;
   }
 
   private async write(payload: string) {
@@ -115,6 +209,37 @@ class CompassClient {
 
   sendNav(bearingDeg: number, distanceM: number) {
     return this.write(encodeNav(bearingDeg, distanceM));
+  }
+
+  /**
+   * Harita karesi: 240×240 JPEG (base64), kullanıcının ve durakların görüntüdeki piksel
+   * konumları ve karenin çekildiği yön. Parçalar MTU'ya göre bölünür ve birbirini beklemeden
+   * (en çok 6'sı yolda) gönderilir; bağlantı koparsa yarıda bırakılır.
+   */
+  async sendImage(jpegBase64: string, user: ImagePoint, headingDeg: number, points: ImagePoint[]) {
+    if (!this.device) return;
+    const jpeg = base64ToBytes(jpegBase64);
+    if (jpeg.length > 0xffff) throw new Error('image-too-large');
+    const payload = Math.max(20, this.device.mtu - 3);
+    const frame = (this.frame = (this.frame + 1) & 0xff);
+    const maxPoints = Math.min(IMAGE_MAX_POINTS, Math.floor((payload - 11) / 4));
+    await this.write(encodeImageBegin(frame, jpeg.length, user, headingDeg, points, maxPoints));
+    const chunk = payload - 4;
+    const inFlight: Promise<void>[] = [];
+    for (let off = 0; off < jpeg.length; off += chunk) {
+      if (!this.device) break;
+      inFlight.push(this.write(encodeImageData(frame, off, jpeg.subarray(off, off + chunk))));
+      if (inFlight.length >= 6) await inFlight.shift();
+    }
+    await Promise.all(inFlight);
+  }
+
+  sendGuide(turn: Turn, distanceM: number) {
+    return this.write(encodeGuide(turn, distanceM));
+  }
+
+  sendHeading(headingDeg: number) {
+    return this.write(encodeHeading(headingDeg));
   }
 
   vibrate(kind: Haptic) {

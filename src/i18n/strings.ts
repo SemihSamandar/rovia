@@ -1,12 +1,22 @@
 import type { Interest, Lang } from '../lib/types';
+import { MORE_INTEREST_LABELS, ar, de, es, fr, it, ru } from './strings.more';
 
 const tr = {
   tagline: 'Başını kaldır. Şehri keşfet.',
   chooseLang: 'Dilinizi seçin',
-  profileTitle: 'Kısa bir profil',
-  arrival: 'Seyahat tarihleri',
-  interests: 'İlgi alanları',
+  back: 'Geri',
+  nextStep: 'İleri',
+  step: 'Adım',
+  datesTitle: 'Ne zaman geliyorsunuz?',
+  datesHint: 'Varış ve dönüş gününüzü seçin. En fazla 5 günlük rota çiziyoruz.',
+  interestsTitle: 'Neler ilginizi çeker?',
+  interestsHint: 'Bir ya da birkaç alan seçin; rotanızı buna göre dizeceğiz.',
   makePlan: 'Rotamı çiz',
+  areaTitle: 'Nerede kalıyorsunuz?',
+  areaHint: 'Rotanız her gün bu semtten başlayacak.',
+  aiWorking: 'Yapay zekâ rotanızı hazırlıyor…',
+  cookingTitle: 'Kültür sofranız hazırlanıyor',
+  cookingSteps: ['Semtinizin sokakları taranıyor…', 'İlgi alanlarınıza göre duraklar seçiliyor…', 'Öğle için bir esnaf sofrası aranıyor…', 'Günleriniz yürüme mesafesine göre diziliyor…'],
   planTitle: 'Önerilen rota',
   planNote: 'Bu bir öneridir. Siz onaylamadan hiçbir rezervasyon ya da ödeme yapılmaz.',
   day: 'Gün',
@@ -22,6 +32,8 @@ const tr = {
   next: 'Sıradaki',
   distance: 'Mesafe',
   pocketHint: 'Telefonu cebinize koyabilirsiniz.',
+  demoWalk: 'Demo yürüyüş',
+  demoStop: 'Demoyu durdur',
   arrived: 'Vardınız',
   skip: 'Geç',
   pause: 'Duraklat',
@@ -32,17 +44,38 @@ const tr = {
   sofraInput: 'Duyduğunuzu yazın ya da bir ifade seçin',
   translate: 'Çevir ve söyle',
   locationDenied: 'Konum izni gerekli.',
+  onb1Title: 'Rotanız hazır',
+  onb1Body: 'Kaç gün kalacağınızı ve neleri sevdiğinizi seçin; açılış saatlerine ve yürüme mesafelerine göre günlük rotanızı biz çizelim.',
+  onb2Title: 'Ekrana değil, şehre bakın',
+  onb2Body: 'Cep pusulası yönü gösterir; bir yapıya yaklaştığınızda hikâyesi kulağınızda başlar.',
+  onb3Title: 'Esnafla aynı dilde',
+  onb3Body: 'Sofra modunda konuşulanlar anında çevrilir ve sesli okunur; mahallenin küçük lokantaları rotanızda öne çıkar.',
+  withApple: 'Apple ile devam et',
+  withGoogle: 'Google ile devam et',
+  withChatGPT: 'ChatGPT ile devam et',
+  signInFailed: 'Giriş yapılamadı',
+  notConfigured: 'Bu giriş yöntemi henüz yapılandırılmadı.',
+  signOut: 'Çıkış yap',
 };
 
-type Strings = typeof tr;
+export type Strings = typeof tr;
 
 const en: Strings = {
   tagline: 'Look up. Discover the city.',
   chooseLang: 'Choose your language',
-  profileTitle: 'A short profile',
-  arrival: 'Trip dates',
-  interests: 'Interests',
+  back: 'Back',
+  nextStep: 'Next',
+  step: 'Step',
+  datesTitle: 'When are you coming?',
+  datesHint: 'Pick your arrival and last day. We plan routes of up to 5 days.',
+  interestsTitle: 'What are you into?',
+  interestsHint: 'Pick one or more; we will shape your route around them.',
   makePlan: 'Plan my route',
+  areaTitle: 'Where are you staying?',
+  areaHint: 'Each day\'s route starts from this neighborhood.',
+  aiWorking: 'AI is building your route…',
+  cookingTitle: 'Kültür sofranız hazırlanıyor',
+  cookingSteps: ['Semtinizin sokakları taranıyor…', 'İlgi alanlarınıza göre duraklar seçiliyor…', 'Öğle için bir esnaf sofrası aranıyor…', 'Günleriniz yürüme mesafesine göre diziliyor…'],
   planTitle: 'Suggested route',
   planNote: 'This is only a suggestion. Nothing is booked or paid without your approval.',
   day: 'Day',
@@ -58,6 +91,8 @@ const en: Strings = {
   next: 'Next',
   distance: 'Distance',
   pocketHint: 'You can put your phone in your pocket.',
+  demoWalk: 'Demo walk',
+  demoStop: 'Stop demo',
   arrived: 'You have arrived',
   skip: 'Skip',
   pause: 'Pause',
@@ -68,11 +103,24 @@ const en: Strings = {
   sofraInput: 'Type what you heard or pick a phrase',
   translate: 'Translate & speak',
   locationDenied: 'Location permission is required.',
+  onb1Title: 'Your route, ready',
+  onb1Body: 'Pick how long you stay and what you love; we plan each day around opening hours and walking distances.',
+  onb2Title: 'Look at the city, not the screen',
+  onb2Body: 'The pocket compass shows the way; as you approach a landmark, its story starts in your ear.',
+  onb3Title: 'Speak the vendor’s language',
+  onb3Body: 'In Sofra mode, what is said is translated and read aloud instantly; small neighbourhood eateries come first on your route.',
+  withApple: 'Continue with Apple',
+  withGoogle: 'Continue with Google',
+  withChatGPT: 'Continue with ChatGPT',
+  signInFailed: 'Sign-in failed',
+  notConfigured: 'This sign-in method is not set up yet.',
+  signOut: 'Sign out',
 };
 
-export const STRINGS: Record<Lang, Strings> = { tr, en };
+export const STRINGS: Record<Lang, Strings> = { tr, en, de, fr, es, it, ru, ar };
 
 export const INTEREST_LABELS: Record<Lang, Record<Interest, string>> = {
   tr: { history: 'Tarih', architecture: 'Mimari', food: 'Yemek', museum: 'Müze', market: 'Çarşı', nature: 'Park' },
   en: { history: 'History', architecture: 'Architecture', food: 'Food', museum: 'Museums', market: 'Markets', nature: 'Parks' },
+  ...MORE_INTEREST_LABELS,
 };

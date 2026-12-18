@@ -1,26 +1,70 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { colors } from '../components/ui';
-import { AppStateProvider } from '../state/AppState';
+import { AppStateProvider, useApp } from '../state/AppState';
+import { AuthProvider, useAuth } from '../state/Auth';
+import { useLangSync } from '../state/useLangSync';
+
+// Girişli kullanıcının yığınının en altında dil listesi dursun: takvimden sağa
+// kaydırınca dile dönülür. Belirtilmezse Expo Router alfabetik ilkini (plan) seçer.
+export const unstable_settings = { anchor: 'language' };
 
 export default function RootLayout() {
   return (
     <AppStateProvider>
-      <StatusBar style="dark" />
-      <Stack
-        screenOptions={{
-          headerStyle: { backgroundColor: colors.bg },
-          headerTintColor: colors.ink,
-          headerShadowVisible: false,
-          contentStyle: { backgroundColor: colors.bg },
-        }}
-      >
+      <AuthProvider>
+        <StatusBar style="dark" />
+        <RootStack />
+      </AuthProvider>
+    </AppStateProvider>
+  );
+}
+
+/**
+ * Akış: tanıtım + giriş → dil listesi → tarihler (takvim) → ilgi alanları → rota.
+ * Her aşamanın ekranları bir `Stack.Protected` içinde; koşul değişince
+ * ilk erişilebilir ekrana otomatik geçilir.
+ */
+function RootStack() {
+  const { ready, langConfirmedFor } = useApp();
+  const { ready: authReady, session } = useAuth();
+  const uid = session?.uid ?? null;
+  const langSynced = useLangSync(authReady ? uid : null, ready && authReady);
+  if (!ready || !authReady || !langSynced) return null;
+  // Her girişten sonra önce dil listesi; onaylanınca seyahat adımları.
+  const langConfirmed = !!uid && langConfirmedFor === uid;
+
+  return (
+    <Stack
+      screenOptions={{
+        headerStyle: { backgroundColor: colors.bg },
+        headerTintColor: colors.ink,
+        headerShadowVisible: false,
+        headerBackButtonDisplayMode: 'minimal',
+        // Geri dönmek için ekranın herhangi bir yerinden sağa kaydırmak yeter (yalnız kenardan değil).
+        fullScreenGestureEnabled: true,
+        contentStyle: { backgroundColor: colors.bg },
+      }}
+    >
+      {/* Girişsiz kullanıcı onboarding'i görür; giriş yöntemleri onun üzerinde. */}
+      <Stack.Protected guard={!session}>
         <Stack.Screen name="index" options={{ headerShown: false }} />
-        <Stack.Screen name="profile" options={{ title: '' }} />
+      </Stack.Protected>
+
+      {/* Girişten sonra dil listesi. Onaydan sonra da yığında kalır; takvim
+          onun üstüne açılır, sağa kaydırınca listeye dönülür. */}
+      <Stack.Protected guard={!!session}>
+        <Stack.Screen name="language" options={{ headerShown: false }} />
+      </Stack.Protected>
+
+      <Stack.Protected guard={langConfirmed}>
+        <Stack.Screen name="trip" options={{ headerShown: false }} />
         <Stack.Screen name="plan" options={{ title: '' }} />
         <Stack.Screen name="walk" options={{ title: '' }} />
         <Stack.Screen name="sofra" options={{ title: '', presentation: 'modal' }} />
-      </Stack>
-    </AppStateProvider>
+      </Stack.Protected>
+
+      <Stack.Screen name="oauth/chatgpt" options={{ headerShown: false, animation: 'none' }} />
+    </Stack>
   );
 }

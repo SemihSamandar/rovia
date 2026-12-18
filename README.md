@@ -55,6 +55,20 @@ Pusula olmadan da uygulama çalışır; yön oku telefon ekranında gösterilir.
 npm run typecheck
 ```
 
+### iPhone'a kurulum (EAS bulut derlemesi)
+
+```bash
+npm install
+npx eas-cli@latest login                 # Expo hesabı
+npx eas-cli@latest init                  # projeyi Expo'ya bağlar (app.json'a projectId ekler)
+npx eas-cli@latest device:create         # iPhone'u kaydet: çıkan bağlantıyı iPhone'da açıp profili yükle
+npx eas-cli@latest build -p ios --profile preview
+```
+
+Derleme bitince EAS'ın verdiği bağlantıyı/QR kodu iPhone'da açıp yükleyin.
+iPhone'da **Ayarlar → Gizlilik ve Güvenlik → Geliştirici Modu** açık olmalı.
+Apple Developer hesabı (ücretli) gerekir; sertifika ve profil EAS tarafından otomatik oluşturulur.
+
 ## 10 günlük plan
 
 | Gün | İş |

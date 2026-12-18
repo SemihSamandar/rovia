@@ -1,23 +1,116 @@
-import * as Haptics from 'expo-haptics';
 import { useMemo, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, StyleSheet, Text, View } from 'react-native';
+import { Pressable } from './Pressable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { Lang } from '../lib/types';
+import { MAX_TRIP_DAYS, type Lang } from '../lib/types';
 import { Button, colors } from './ui';
 
-export const MAX_TRIP_DAYS = 5;
+export { MAX_TRIP_DAYS };
 
 const MONTHS: Record<Lang, string[]> = {
   tr: ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'],
-  en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+  en: [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ],
+  de: [
+    'Januar',
+    'Februar',
+    'März',
+    'April',
+    'Mai',
+    'Juni',
+    'Juli',
+    'August',
+    'September',
+    'Oktober',
+    'November',
+    'Dezember',
+  ],
+  fr: [
+    'janvier',
+    'février',
+    'mars',
+    'avril',
+    'mai',
+    'juin',
+    'juillet',
+    'août',
+    'septembre',
+    'octobre',
+    'novembre',
+    'décembre',
+  ],
+  es: [
+    'enero',
+    'febrero',
+    'marzo',
+    'abril',
+    'mayo',
+    'junio',
+    'julio',
+    'agosto',
+    'septiembre',
+    'octubre',
+    'noviembre',
+    'diciembre',
+  ],
+  it: [
+    'gennaio',
+    'febbraio',
+    'marzo',
+    'aprile',
+    'maggio',
+    'giugno',
+    'luglio',
+    'agosto',
+    'settembre',
+    'ottobre',
+    'novembre',
+    'dicembre',
+  ],
+  ru: [
+    'январь',
+    'февраль',
+    'март',
+    'апрель',
+    'май',
+    'июнь',
+    'июль',
+    'август',
+    'сентябрь',
+    'октябрь',
+    'ноябрь',
+    'декабрь',
+  ],
+  ar: ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'],
 };
 // Pazartesi ile başlar
 const WEEKDAYS: Record<Lang, string[]> = {
   tr: ['Pt', 'Sa', 'Ça', 'Pe', 'Cu', 'Ct', 'Pz'],
   en: ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'],
+  de: ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'],
+  fr: ['lu', 'ma', 'me', 'je', 've', 'sa', 'di'],
+  es: ['lu', 'ma', 'mi', 'ju', 'vi', 'sá', 'do'],
+  it: ['lu', 'ma', 'me', 'gi', 've', 'sa', 'do'],
+  ru: ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'],
+  ar: ['ن', 'ث', 'ر', 'خ', 'ج', 'س', 'ح'],
 };
 
-const COPY: Record<Lang, { title: string; pickStart: string; pickEnd: string; confirm: string; day: string; days: string; max: string }> = {
+const COPY: Record<
+  Lang,
+  { title: string; pickStart: string; pickEnd: string; confirm: string; day: string; days: string; max: string }
+> = {
   tr: {
     title: 'Seyahat tarihleri',
     pickStart: 'Varış gününü seçin',
@@ -35,6 +128,60 @@ const COPY: Record<Lang, { title: string; pickStart: string; pickEnd: string; co
     day: 'day',
     days: 'days',
     max: `Up to ${MAX_TRIP_DAYS} days`,
+  },
+  de: {
+    title: 'Reisedaten',
+    pickStart: 'Anreisetag wählen',
+    pickEnd: 'Abreisetag wählen',
+    confirm: 'Daten bestätigen',
+    day: 'Tag',
+    days: 'Tage',
+    max: `Bis zu ${MAX_TRIP_DAYS} Tage`,
+  },
+  fr: {
+    title: 'Dates du voyage',
+    pickStart: 'Choisissez le jour d’arrivée',
+    pickEnd: 'Choisissez le dernier jour',
+    confirm: 'Valider les dates',
+    day: 'jour',
+    days: 'jours',
+    max: `Jusqu’à ${MAX_TRIP_DAYS} jours`,
+  },
+  es: {
+    title: 'Fechas del viaje',
+    pickStart: 'Elige el día de llegada',
+    pickEnd: 'Elige el último día',
+    confirm: 'Confirmar fechas',
+    day: 'día',
+    days: 'días',
+    max: `Hasta ${MAX_TRIP_DAYS} días`,
+  },
+  it: {
+    title: 'Date del viaggio',
+    pickStart: 'Scegli il giorno di arrivo',
+    pickEnd: 'Scegli l’ultimo giorno',
+    confirm: 'Conferma le date',
+    day: 'giorno',
+    days: 'giorni',
+    max: `Fino a ${MAX_TRIP_DAYS} giorni`,
+  },
+  ru: {
+    title: 'Даты поездки',
+    pickStart: 'Выберите день приезда',
+    pickEnd: 'Выберите последний день',
+    confirm: 'Подтвердить даты',
+    day: 'день',
+    days: 'дн.',
+    max: `До ${MAX_TRIP_DAYS} дней`,
+  },
+  ar: {
+    title: 'تواريخ الرحلة',
+    pickStart: 'اختر يوم الوصول',
+    pickEnd: 'اختر اليوم الأخير',
+    confirm: 'تأكيد التواريخ',
+    day: 'يوم',
+    days: 'أيام',
+    max: `حتى ${MAX_TRIP_DAYS} أيام`,
   },
 };
 
@@ -135,42 +282,43 @@ export function TripDateField({
   );
 }
 
-/* ---------- takvim sayfası (alt sayfa) ---------- */
+/* ---------- seçim yardımcıları ---------- */
 
-function TripCalendarSheet({
-  visible,
+export interface TripRange {
+  start: Date | null;
+  end: Date | null;
+}
+
+/** Profildeki (varış, gün) bilgisinden takvim aralığı; geçmiş tarih bugüne çekilir. */
+export function rangeFromTrip(arrival: string, days: number): TripRange {
+  const today = startOfToday();
+  const parsed = parseYmd(arrival);
+  const start = parsed < today ? today : parsed;
+  return { start, end: addDays(start, Math.min(MAX_TRIP_DAYS, Math.max(1, days)) - 1) };
+}
+
+/** Takvim aralığından (varış, gün); bitiş seçilmediyse tek gün sayılır. */
+export function tripFromRange({ start, end }: TripRange): { arrival: string; days: number } | null {
+  if (!start) return null;
+  return { arrival: toYmd(start), days: end ? diffDays(start, end) + 1 : 1 };
+}
+
+/* ---------- takvim (satır içi, kontrollü) ---------- */
+
+export function TripCalendar({
   lang,
-  arrival,
-  days,
-  onClose,
-  onConfirm,
+  value,
+  onChange,
 }: {
-  visible: boolean;
   lang: Lang;
-  arrival: string;
-  days: number;
-  onClose: () => void;
-  onConfirm: (v: { arrival: string; days: number }) => void;
+  value: TripRange;
+  onChange: (v: TripRange) => void;
 }) {
-  const insets = useSafeAreaInsets();
-  const today = useMemo(startOfToday, [visible]);
+  const today = useMemo(() => startOfToday(), []);
   const copy = COPY[lang];
-
-  const initialStart = useMemo(() => {
-    const s = parseYmd(arrival);
-    return s < today ? today : s;
-  }, [arrival, today]);
-
-  const [start, setStart] = useState<Date | null>(initialStart);
-  const [end, setEnd] = useState<Date | null>(addDays(initialStart, Math.max(1, days) - 1));
-  const [cursor, setCursor] = useState({ y: initialStart.getFullYear(), m: initialStart.getMonth() });
-
-  // Her açılışta mevcut seçimle başla
-  const onShow = () => {
-    setStart(initialStart);
-    setEnd(addDays(initialStart, Math.min(MAX_TRIP_DAYS, Math.max(1, days)) - 1));
-    setCursor({ y: initialStart.getFullYear(), m: initialStart.getMonth() });
-  };
+  const { start, end } = value;
+  const anchor = start ?? today;
+  const [cursor, setCursor] = useState({ y: anchor.getFullYear(), m: anchor.getMonth() });
 
   const picking: 'start' | 'end' = start && !end ? 'end' : 'start';
   const cells = useMemo(() => monthCells(cursor.y, cursor.m), [cursor]);
@@ -192,19 +340,12 @@ function TripCalendarSheet({
   };
 
   const onPick = (d: Date) => {
-    Haptics.selectionAsync().catch(() => undefined);
-    if (picking === 'start' || !start) {
-      setStart(d);
-      setEnd(null);
+    // Başlangıç seçiliyorsa ya da öncesine dokunulursa yeni başlangıç olsun
+    if (picking === 'start' || !start || d < start) {
+      onChange({ start: d, end: null });
       return;
     }
-    if (d < start) {
-      // Öncesine dokunulursa yeni başlangıç olsun
-      setStart(d);
-      setEnd(null);
-      return;
-    }
-    setEnd(d);
+    onChange({ start, end: d });
   };
 
   const selectedDays = start ? (end ? diffDays(start, end) + 1 : 1) : 0;
@@ -215,94 +356,120 @@ function TripCalendarSheet({
       : formatTripRange(toYmd(start), selectedDays, lang);
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} onShow={onShow}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel={lang === "tr" ? "Kapat" : "Close"} />
-      <View style={[styles.sheet, { paddingBottom: 20 + insets.bottom }]}>
-        <View style={styles.grabber} />
+    <View style={styles.calendar}>
+      <Text style={styles.status}>{status}</Text>
 
-        <View style={styles.sheetHeader}>
-          <Text style={styles.sheetTitle}>{copy.title}</Text>
-          <Text style={styles.status}>{status}</Text>
-        </View>
+      <View style={styles.monthRow}>
+        <NavButton label="‹" disabled={!canGoBack} onPress={() => shiftMonth(-1)} />
+        <Text style={styles.monthLabel}>
+          {MONTHS[lang][cursor.m]} {cursor.y}
+        </Text>
+        <NavButton label="›" onPress={() => shiftMonth(1)} />
+      </View>
 
-        <View style={styles.monthRow}>
-          <NavButton label="‹" disabled={!canGoBack} onPress={() => shiftMonth(-1)} />
-          <Text style={styles.monthLabel}>
-            {MONTHS[lang][cursor.m]} {cursor.y}
+      <View style={styles.week}>
+        {WEEKDAYS[lang].map((w) => (
+          <Text key={w} style={styles.weekday}>
+            {w}
           </Text>
-          <NavButton label="›" onPress={() => shiftMonth(1)} />
-        </View>
+        ))}
+      </View>
 
-        <View style={styles.week}>
-          {WEEKDAYS[lang].map((w) => (
-            <Text key={w} style={styles.weekday}>
-              {w}
-            </Text>
-          ))}
-        </View>
-
-        <View style={styles.grid}>
-          {cells.map((d, i) => {
-            if (!d) return <View key={`e${i}`} style={styles.cell} />;
-            const disabled = isDisabled(d);
-            const isStart = sameDay(d, start);
-            const isEnd = sameDay(d, end);
-            const inRange = !!start && !!end && d > start && d < end;
-            const hasRange = !!start && !!end && !sameDay(start, end);
-            const col = i % 7;
-            return (
-              <View key={d.getTime()} style={styles.cell}>
-                {/* aralık bandı */}
-                {(inRange || (hasRange && (isStart || isEnd))) && (
-                  <View
-                    style={[
-                      styles.band,
-                      isStart && styles.bandStart,
-                      isEnd && styles.bandEnd,
-                      col === 0 && !isStart && styles.bandRowStart,
-                      col === 6 && !isEnd && styles.bandRowEnd,
-                    ]}
-                  />
-                )}
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityState={{ disabled, selected: isStart || isEnd }}
-                  disabled={disabled}
-                  onPress={() => onPick(d)}
-                  style={({ pressed }) => [
-                    styles.dayBtn,
-                    sameDay(d, today) && !isStart && !isEnd && styles.today,
-                    (isStart || isEnd) && styles.dayBtnSelected,
-                    pressed && !disabled && { opacity: 0.7 },
+      <View style={styles.grid}>
+        {cells.map((d, i) => {
+          if (!d) return <View key={`e${i}`} style={styles.cell} />;
+          const disabled = isDisabled(d);
+          const isStart = sameDay(d, start);
+          const isEnd = sameDay(d, end);
+          const inRange = !!start && !!end && d > start && d < end;
+          const hasRange = !!start && !!end && !sameDay(start, end);
+          const col = i % 7;
+          return (
+            <View key={d.getTime()} style={styles.cell}>
+              {/* aralık bandı */}
+              {(inRange || (hasRange && (isStart || isEnd))) && (
+                <View
+                  style={[
+                    styles.band,
+                    isStart && styles.bandStart,
+                    isEnd && styles.bandEnd,
+                    col === 0 && !isStart && styles.bandRowStart,
+                    col === 6 && !isEnd && styles.bandRowEnd,
+                  ]}
+                />
+              )}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ disabled, selected: isStart || isEnd }}
+                disabled={disabled}
+                onPress={() => onPick(d)}
+                style={({ pressed }) => [
+                  styles.dayBtn,
+                  sameDay(d, today) && !isStart && !isEnd && styles.today,
+                  (isStart || isEnd) && styles.dayBtnSelected,
+                  pressed && !disabled && { opacity: 0.7 },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.dayText,
+                    disabled && styles.dayTextDisabled,
+                    inRange && styles.dayTextInRange,
+                    (isStart || isEnd) && styles.dayTextSelected,
                   ]}
                 >
-                  <Text
-                    style={[
-                      styles.dayText,
-                      disabled && styles.dayTextDisabled,
-                      inRange && styles.dayTextInRange,
-                      (isStart || isEnd) && styles.dayTextSelected,
-                    ]}
-                  >
-                    {d.getDate()}
-                  </Text>
-                </Pressable>
-              </View>
-            );
-          })}
-        </View>
+                  {d.getDate()}
+                </Text>
+              </Pressable>
+            </View>
+          );
+        })}
+      </View>
 
-        <View style={styles.dots}>
-          {Array.from({ length: MAX_TRIP_DAYS }, (_, i) => (
-            <View key={i} style={[styles.dot, i < selectedDays && styles.dotOn]} />
-          ))}
-        </View>
+      <View style={styles.dots}>
+        {Array.from({ length: MAX_TRIP_DAYS }, (_, i) => (
+          <View key={i} style={[styles.dot, i < selectedDays && styles.dotOn]} />
+        ))}
+      </View>
+    </View>
+  );
+}
 
-        <Button
-          label={copy.confirm}
-          disabled={!start}
-          onPress={() => start && onConfirm({ arrival: toYmd(start), days: selectedDays })}
-        />
+/* ---------- takvim sayfası (alt sayfa) ---------- */
+
+function TripCalendarSheet({
+  visible,
+  lang,
+  arrival,
+  days,
+  onClose,
+  onConfirm,
+}: {
+  visible: boolean;
+  lang: Lang;
+  arrival: string;
+  days: number;
+  onClose: () => void;
+  onConfirm: (v: { arrival: string; days: number }) => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const [range, setRange] = useState<TripRange>(() => rangeFromTrip(arrival, days));
+  // Her açılışta mevcut seçimle başla (takvim ayı da sıfırlansın diye key değişir)
+  const [openCount, setOpenCount] = useState(0);
+  const onShow = () => {
+    setRange(rangeFromTrip(arrival, days));
+    setOpenCount((n) => n + 1);
+  };
+  const result = tripFromRange(range);
+
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} onShow={onShow}>
+      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel={lang === 'tr' ? 'Kapat' : 'Close'} />
+      <View style={[styles.sheet, { paddingBottom: 20 + insets.bottom }]}>
+        <View style={styles.grabber} />
+        <Text style={styles.sheetTitle}>{COPY[lang].title}</Text>
+        <TripCalendar key={openCount} lang={lang} value={range} onChange={setRange} />
+        <Button label={COPY[lang].confirm} disabled={!result} onPress={() => result && onConfirm(result)} />
       </View>
     </Modal>
   );
@@ -357,7 +524,7 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   grabber: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: colors.line },
-  sheetHeader: { gap: 4 },
+  calendar: { gap: 14 },
   sheetTitle: { fontSize: 22, fontWeight: '700', color: colors.ink },
   status: { fontSize: 15, color: colors.muted },
 

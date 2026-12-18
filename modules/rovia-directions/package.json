@@ -1,0 +1,7 @@
+{
+  "name": "rovia-directions",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Yürüme rotası: Apple MapKit (MKDirections), yalnızca iOS",
+  "main": "index.ts"
+}

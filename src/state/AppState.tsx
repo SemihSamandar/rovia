@@ -8,20 +8,31 @@ const KEY = 'rovia/state/v1';
 interface Persisted {
   profile: Profile;
   plan: DayPlan[];
+  /**
+   * Dili hangi girişte onayladı (Firebase uid). Her yeni girişten sonra dil
+   * listesi bir kez gösterilir; çıkışta sıfırlanır, uygulama yeniden
+   * açıldığında aynı oturum için tekrar sorulmaz.
+   */
+  langConfirmedFor: string | null;
 }
 
 const defaultProfile: Profile = {
   lang: 'tr',
   arrival: new Date().toISOString().slice(0, 10),
   days: 1,
-  stayArea: 'Sultanahmet',
+  stayArea: 'sultanahmet',
   interests: ['history', 'food'],
 };
 
 interface Ctx extends Persisted {
   ready: boolean;
   t: (typeof STRINGS)[Lang];
+  /** Yalnızca arayüz dilini değiştirir (ör. tanıtım ekranındaki TR/EN). */
   setLang: (l: Lang) => void;
+  /** Dil ekranındaki onay: dil kaydedilir, bu oturumda bir daha sorulmaz. */
+  confirmLang: (l: Lang, uid: string) => void;
+  /** Çıkışta çağrılır: bir sonraki girişte dil listesi yine gösterilir. */
+  resetLangConfirm: () => void;
   setProfile: (p: Profile) => void;
   setPlan: (p: DayPlan[]) => void;
   approveDay: (day: number) => void;
@@ -31,11 +42,19 @@ const AppContext = createContext<Ctx | null>(null);
 
 export function AppStateProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
-  const [state, setState] = useState<Persisted>({ profile: defaultProfile, plan: [] });
+  const [state, setState] = useState<Persisted>({ profile: defaultProfile, plan: [], langConfirmedFor: null });
 
   useEffect(() => {
     AsyncStorage.getItem(KEY)
-      .then((raw) => raw && setState(JSON.parse(raw) as Persisted))
+      .then((raw) => {
+        if (!raw) return;
+        const saved = JSON.parse(raw) as Partial<Persisted>;
+        setState((s) => ({
+          profile: { ...s.profile, ...saved.profile },
+          plan: saved.plan ?? [],
+          langConfirmedFor: saved.langConfirmedFor ?? null,
+        }));
+      })
       .catch(() => undefined)
       .finally(() => setReady(true));
   }, []);
@@ -50,6 +69,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       ready,
       t: STRINGS[state.profile.lang],
       setLang: (lang) => setState((s) => ({ ...s, profile: { ...s.profile, lang } })),
+      confirmLang: (lang, uid) => setState((s) => ({ ...s, langConfirmedFor: uid, profile: { ...s.profile, lang } })),
+      resetLangConfirm: () => setState((s) => ({ ...s, langConfirmedFor: null })),
       setProfile: (profile) => setState((s) => ({ ...s, profile })),
       setPlan: (plan) => setState((s) => ({ ...s, plan })),
       approveDay: (day) =>

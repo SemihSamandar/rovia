@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput } from 'react-native';
 import { Button, Chip, Muted, Screen, Title, colors } from '../components/ui';
 import { PHRASES, translator } from '../lib/translator';
+import { contentLang, contentSpeech } from '../i18n/langs';
 import { useApp } from '../state/AppState';
 
 /**
@@ -14,7 +15,8 @@ import { useApp } from '../state/AppState';
  */
 export default function SofraScreen() {
   const { t, profile } = useApp();
-  const target = profile.lang;
+  // Sofra ifadeleri şimdilik Türkçe ve İngilizce; diğer dillerde İngilizceye çevrilir.
+  const target = contentLang(profile.lang);
   const [text, setText] = useState('');
   const [out, setOut] = useState('');
 
@@ -22,7 +24,7 @@ export default function SofraScreen() {
     const result = await translator.translate(input, 'tr', target);
     setOut(result);
     Speech.stop();
-    Speech.speak(result, { language: target === 'tr' ? 'tr-TR' : 'en-US' });
+    Speech.speak(result, { language: contentSpeech(profile.lang) });
   };
 
   return (

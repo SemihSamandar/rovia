@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { Pressable } from './Pressable';
 
 export const colors = {
   bg: '#FBF6EE',
@@ -10,6 +11,11 @@ export const colors = {
   line: '#E6DCCF',
   ok: '#2F7D5B',
 };
+
+/** Marka yazı tipi (logo ve slogan): sistemde hazır gelen serif. */
+export const BRAND_FONT = Platform.select({ ios: 'Georgia', default: 'serif' });
+
+export const BUTTON_HEIGHT = 58;
 
 export function Screen({ children, style }: { children: ReactNode; style?: ViewStyle }) {
   return <View style={[styles.screen, style]}>{children}</View>;
@@ -23,32 +29,114 @@ export function Muted({ children }: { children: ReactNode }) {
   return <Text style={styles.muted}>{children}</Text>;
 }
 
+type ButtonVariant = 'primary' | 'ghost' | 'dark' | 'light';
+
+/**
+ * Hap (pill) biçimli buton. primary: sofra kırmızısı, gölgeli; ghost: yumuşak
+ * dolgu; dark/light: giriş sağlayıcıları için. Basınca hafifçe küçülür.
+ */
 export function Button({
   label,
   onPress,
   variant = 'primary',
   disabled,
+  loading,
+  icon,
+  arrow,
 }: {
   label: string;
   onPress: () => void;
-  variant?: 'primary' | 'ghost';
+  variant?: ButtonVariant;
   disabled?: boolean;
+  loading?: boolean;
+  /** Etiketin solunda gösterilen simge. */
+  icon?: ReactNode;
+  /** Sağda ok rozeti (ileri yönlü eylemler için). */
+  arrow?: boolean;
 }) {
+  const v = VARIANTS[variant];
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !!disabled, busy: !!loading }}
       onPress={onPress}
-      disabled={disabled}
+      disabled={disabled || loading}
       style={({ pressed }) => [
         styles.btn,
-        variant === 'ghost' && styles.btnGhost,
-        (pressed || disabled) && { opacity: 0.6 },
+        v.box,
+        pressed && styles.btnPressed,
+        disabled && !loading && styles.btnDisabled,
       ]}
     >
-      <Text style={[styles.btnText, variant === 'ghost' && { color: colors.accent }]}>{label}</Text>
+      {loading ? (
+        <ActivityIndicator color={v.text.color} />
+      ) : (
+        <>
+          {icon && <View style={styles.btnIcon}>{icon}</View>}
+          <Text style={[styles.btnText, v.text]} numberOfLines={1}>
+            {label}
+          </Text>
+          {arrow && (
+            <View style={[styles.btnArrow, { backgroundColor: v.arrowBg }]}>
+              <Text style={[styles.btnArrowText, { color: v.arrowFg }]}>→</Text>
+            </View>
+          )}
+        </>
+      )}
     </Pressable>
   );
 }
+
+const VARIANTS: Record<ButtonVariant, { box: ViewStyle; text: { color: string }; arrowBg: string; arrowFg: string }> = {
+  primary: {
+    box: {
+      backgroundColor: colors.accent,
+      shadowColor: colors.accent,
+      shadowOpacity: 0.35,
+      shadowRadius: 14,
+      shadowOffset: { width: 0, height: 8 },
+      elevation: 6,
+    },
+    text: { color: '#fff' },
+    arrowBg: 'rgba(255,255,255,0.22)',
+    arrowFg: '#fff',
+  },
+  ghost: {
+    box: { backgroundColor: colors.accentSoft },
+    text: { color: colors.accent },
+    arrowBg: colors.accent,
+    arrowFg: '#fff',
+  },
+  dark: {
+    box: {
+      backgroundColor: colors.ink,
+      shadowColor: '#000',
+      shadowOpacity: 0.18,
+      shadowRadius: 10,
+      shadowOffset: { width: 0, height: 6 },
+      elevation: 4,
+    },
+    text: { color: '#fff' },
+    arrowBg: 'rgba(255,255,255,0.18)',
+    arrowFg: '#fff',
+  },
+  light: {
+    box: {
+      backgroundColor: '#fff',
+      borderWidth: 1,
+      borderColor: colors.line,
+      shadowColor: '#000',
+      shadowOpacity: 0.06,
+      shadowRadius: 8,
+      shadowOffset: { width: 0, height: 4 },
+      elevation: 2,
+    },
+    text: { color: colors.ink },
+    arrowBg: colors.accentSoft,
+    arrowFg: colors.accent,
+  },
+};
 
 export function Chip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
   return (
@@ -62,9 +150,29 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg, padding: 20, gap: 14 },
   title: { fontSize: 26, fontWeight: '700', color: colors.ink },
   muted: { fontSize: 15, color: colors.muted, lineHeight: 21 },
-  btn: { backgroundColor: colors.accent, paddingVertical: 14, borderRadius: 14, alignItems: 'center' },
-  btnGhost: { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: colors.accent },
-  btnText: { color: '#fff', fontSize: 16, fontWeight: '600' },
+  btn: {
+    minHeight: BUTTON_HEIGHT,
+    borderRadius: BUTTON_HEIGHT / 2,
+    paddingHorizontal: 22,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  btnPressed: { transform: [{ scale: 0.97 }], opacity: 0.92 },
+  btnDisabled: { opacity: 0.45 },
+  btnText: { fontSize: 17, fontWeight: '700', letterSpacing: 0.2, flexShrink: 1 },
+  btnIcon: { width: 24, alignItems: 'center' },
+  btnArrow: {
+    position: 'absolute',
+    right: 8,
+    width: BUTTON_HEIGHT - 16,
+    height: BUTTON_HEIGHT - 16,
+    borderRadius: (BUTTON_HEIGHT - 16) / 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  btnArrowText: { fontSize: 20, fontWeight: '700', marginTop: -2 },
   chip: {
     paddingHorizontal: 14,
     paddingVertical: 8,

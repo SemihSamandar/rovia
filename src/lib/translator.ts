@@ -1,4 +1,4 @@
-import type { Lang } from './types';
+import type { ContentLang } from './types';
 
 /**
  * Sofra modu çevirisi.
@@ -6,7 +6,7 @@ import type { Lang } from './types';
  * Varsayılan uygulama çevrimdışı çalışan küçük bir ifade sözlüğüdür.
  */
 export interface Translator {
-  translate(text: string, from: Lang, to: Lang): Promise<string>;
+  translate(text: string, from: ContentLang, to: ContentLang): Promise<string>;
 }
 
 export const PHRASES: { tr: string; en: string }[] = [
@@ -29,7 +29,7 @@ const norm = (s: string) =>
     .trim();
 
 export class PhrasebookTranslator implements Translator {
-  async translate(text: string, from: Lang, to: Lang): Promise<string> {
+  async translate(text: string, from: ContentLang, to: ContentLang): Promise<string> {
     if (from === to) return text;
     const hit = PHRASES.find((p) => norm(p[from]) === norm(text));
     return hit ? hit[to] : `[${to.toUpperCase()}] ${text}`;
