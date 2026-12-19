@@ -26,6 +26,7 @@ export function ArtTile({
   role: 'checkbox' | 'radio';
   disabled?: boolean;
 }) {
+  const iso = isIsoArt(art);
   return (
     <Pressable
       accessibilityRole={role}
@@ -36,8 +37,8 @@ export function ArtTile({
       style={({ pressed }) => [styles.tile, pressed && { opacity: 0.8 }]}
     >
       <View style={[styles.frame, active && styles.frameActive]}>
-        <View style={[styles.art, active && styles.artActive]}>
-          {isIsoArt(art) ? (
+        <View style={[styles.art, iso ? styles.artBoxed : styles.artBare, iso && active && styles.artActive]}>
+          {iso ? (
             <Svg width="100%" height="100%" viewBox={art.viewBox}>
               {art.shapes.map((sh, i) => (
                 <Path
@@ -56,7 +57,7 @@ export function ArtTile({
           )}
         </View>
       </View>
-      <Text style={[styles.label, active && styles.labelActive]} numberOfLines={1}>
+      <Text style={[styles.label, !iso && styles.labelCentered, active && styles.labelActive]} numberOfLines={1}>
         {label}
       </Text>
     </Pressable>
@@ -77,17 +78,13 @@ const styles = StyleSheet.create({
   frame: { borderRadius: 20, borderWidth: 2.5, borderColor: 'transparent', padding: 3 },
   frameActive: { borderColor: colors.accent },
   // Dioramalar neredeyse kare; 1.1 oranıyla kutuyu doldururlar.
-  art: {
-    width: '100%',
-    aspectRatio: 1.1,
-    borderRadius: 15,
-    padding: 4,
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
+  art: { width: '100%', aspectRatio: 1.1, borderRadius: 15, padding: 4 },
+  // İzometrik çizimler beyaz kutuda; şeffaf zeminli görseller kutusuz durur.
+  artBoxed: { backgroundColor: '#fff', borderWidth: 1, borderColor: colors.line },
+  artBare: { borderWidth: 1, borderColor: 'transparent' },
   image: { width: '100%', height: '100%' },
   artActive: { backgroundColor: '#FFF8F3', borderColor: '#FFF8F3' },
   label: { marginTop: 4, paddingHorizontal: 6, fontSize: 16, fontWeight: '600', color: colors.ink },
+  labelCentered: { textAlign: 'center' },
   labelActive: { color: colors.accent },
 });
