@@ -1,3 +1,4 @@
+import { distance } from '../lib/geo';
 import type { LatLng } from '../lib/types';
 
 /** Rotanın her gün başladığı semtler (kalınan yer). Özel isim; dillere çevrilmez. */
@@ -20,4 +21,9 @@ export const AREAS: Area[] = [
 export function findArea(id: string): Area {
   const key = id.trim().toLowerCase();
   return AREAS.find((a) => a.id === key || a.name.toLowerCase() === key) ?? AREAS[0];
+}
+
+/** Haritadan seçilen noktaya en yakın semt (profilde ve eski sürümlerde semt adı olarak kalır). */
+export function nearestArea(p: LatLng): Area {
+  return AREAS.reduce((best, a) => (distance(p, a) < distance(p, best) ? a : best), AREAS[0]);
 }

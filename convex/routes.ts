@@ -2,6 +2,7 @@ import { ConvexError, v } from 'convex/values';
 import { action } from './_generated/server';
 import { AREAS } from '../src/data/areas';
 import { POIS } from '../src/data/pois';
+import { DEFAULT_RADIUS_KM, placesWithin } from '../src/lib/nearby';
 import { MAX_TRIP_DAYS } from '../src/lib/types';
 
 /**
@@ -61,7 +62,15 @@ const SCHEMA = {
 const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
 export const generate = action({
-  args: { lang, days: v.number(), interests: v.array(interest), areaId: v.string() },
+  args: {
+    lang,
+    days: v.number(),
+    interests: v.array(interest),
+    areaId: v.string(),
+    // Haritadan seçilen kalınan yer ve çap; eski sürümler göndermez (semt merkezi, tüm mekânlar).
+    start: v.optional(v.object({ lat: v.number(), lng: v.number() })),
+    radiusKm: v.optional(v.number()),
+  },
   returns: v.object({ model: v.string(), days: v.array(dayResult) }),
   handler: async (ctx, args) => {
     // Yalnız giriş yapmış kullanıcılar; anahtarın başkalarınca harcanmasını önler.
@@ -72,7 +81,11 @@ export const generate = action({
 
     const dayCount = Math.min(MAX_TRIP_DAYS, Math.max(1, Math.round(args.days) || 1));
     const area = AREAS.find((a) => a.id === args.areaId) ?? AREAS[0];
-    const places = POIS.map((p) => ({
+    const start = args.start ?? { lat: area.lat, lng: area.lng };
+    const radiusKm = args.start ? Math.min(5, Math.max(0.5, args.radiusKm ?? DEFAULT_RADIUS_KM)) : null;
+    const pool = radiusKm ? placesWithin(POIS, start, radiusKm) : POIS;
+    if (pool.length === 0) throw new ConvexError('no-places');
+    const places = pool.map((p) => ({
       id: p.id,
       name: p.name.en,
       category: p.category,
@@ -86,7 +99,8 @@ export const generate = action({
 
     const system = [
       'You plan walking routes in Istanbul. Use ONLY place ids from the given list.',
-      `Return exactly ${dayCount} day(s), in order. Each day has 3 to 6 stops.`,
+      `Return exactly ${dayCount} day(s), in order. Each day has 3 to 6 stops; if the list is too short for that, spread the places evenly so every day has at least one stop.`,
+      'The list only contains places within walking distance of where the traveler stays; start each day near the start point.',
       'Never use the same place twice in the whole trip.',
       'Every day starts at 09:00 from the start point and should end by 19:00; walking speed is about 4.5 km/h.',
       'Each stop must be open when the traveler arrives and stay open for its visitMin.',
@@ -101,7 +115,7 @@ export const generate = action({
     const user = JSON.stringify({
       days: dayCount,
       interests: args.interests,
-      start: { name: area.name, lat: area.lat, lng: area.lng },
+      start: { name: args.start ? `Stay near ${area.name}` : area.name, lat: start.lat, lng: start.lng },
       places,
     });
 
@@ -146,7 +160,7 @@ export const generate = action({
     }
 
     // Modelin cevabını doğrula: bilinmeyen ve tekrar eden mekânları at.
-    const known = new Set(POIS.map((p) => p.id));
+    const known = new Set(pool.map((p) => p.id));
     const used = new Set<string>();
     const days = (parsed.days ?? []).slice(0, dayCount).map((d) => ({
       title: typeof d.title === 'string' ? d.title.slice(0, 80) : '',

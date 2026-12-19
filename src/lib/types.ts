@@ -12,7 +12,12 @@ export interface Profile {
   lang: Lang;
   arrival: string; // YYYY-MM-DD
   days: number;
+  /** En yakın semt (hızlı seçim kartı ve eski sürümler için). */
   stayArea: string;
+  /** Haritadan seçilen kalınan yer; her günün rotası buradan başlar. Yoksa semtin merkezi. */
+  stayPoint?: LatLng;
+  /** Rotanın seçileceği çap (km), kalınan yere kuş uçuşu. */
+  radiusKm?: number;
   interests: Interest[];
 }
 
