@@ -43,8 +43,15 @@ export interface NavSnapshot {
   stops: Pixel[];
 }
 
+/** Yer arama sonucu: ad, kısa adres (sokak, semt, şehir) ve konum. */
+export interface PlaceResult extends Coordinate {
+  name: string;
+  address: string;
+}
+
 interface RoviaDirectionsNative {
   walkingRoute(points: Coordinate[]): Promise<WalkingRoute>;
+  searchPlaces(query: string, near: Coordinate): Promise<PlaceResult[]>;
   navSnapshot(options: NavSnapshotOptions): Promise<NavSnapshot>;
 }
 
@@ -69,4 +76,17 @@ export async function walkingRoute(points: Coordinate[]): Promise<WalkingRoute |
 export async function navSnapshot(options: NavSnapshotOptions): Promise<NavSnapshot | null> {
   if (!native) return null;
   return native.navSnapshot(options);
+}
+
+/**
+ * Otel, adres ya da mekân adıyla yer arar (Apple MapKit, internet gerekir); `near` çevresi öncelikli.
+ * Modül yoksa ya da hata olursa boş liste.
+ */
+export async function searchPlaces(query: string, near: Coordinate): Promise<PlaceResult[]> {
+  if (!native || !query.trim()) return [];
+  try {
+    return await native.searchPlaces(query, near);
+  } catch {
+    return [];
+  }
 }

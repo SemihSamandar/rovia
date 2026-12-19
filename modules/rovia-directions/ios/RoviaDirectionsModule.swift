@@ -144,6 +144,33 @@ public class RoviaDirectionsModule: Module {
     /// Ardışık noktalar arasındaki yürüme rotalarını tek bir çizgide birleştirir; manevraları
     /// (Apple'ın cihaz dilindeki talimatı ve manevra noktası) da döndürür.
     /// Bir bacak bulunamazsa o bacak düz çizgi olarak eklenir; hiçbiri bulunamazsa hata verir.
+    // Yer arama (otel, adres, mekân adı): Apple MapKit, `near` çevresindeki ~30 km öncelikli.
+    // Hata ya da sonuç yoksa boş liste; arama çubuğu "sonuç yok" gösterir.
+    AsyncFunction("searchPlaces") { (query: String, near: Coordinate) async -> [[String: Any]] in
+      let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard !text.isEmpty else { return [] }
+      let request = MKLocalSearch.Request()
+      request.naturalLanguageQuery = text
+      request.region = MKCoordinateRegion(
+        center: CLLocationCoordinate2D(latitude: near.latitude, longitude: near.longitude),
+        latitudinalMeters: 30_000,
+        longitudinalMeters: 30_000
+      )
+      guard let response = try? await MKLocalSearch(request: request).start() else { return [] }
+      return response.mapItems.prefix(8).map { item in
+        let c = item.placemark.coordinate
+        let address = [item.placemark.thoroughfare, item.placemark.subLocality, item.placemark.locality]
+          .compactMap { $0 }
+          .joined(separator: ", ")
+        return [
+          "name": item.name ?? text,
+          "address": address,
+          "latitude": c.latitude,
+          "longitude": c.longitude,
+        ]
+      }
+    }
+
     AsyncFunction("walkingRoute") { (points: [Coordinate]) async throws -> [String: Any] in
       guard points.count >= 2 else { return ["line": [], "steps": []] }
 
