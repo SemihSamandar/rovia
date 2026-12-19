@@ -12,8 +12,8 @@ const ALL: Interest[] = ['history', 'architecture', 'museum', 'food', 'market', 
 
 /**
  * Adım 2 — İlgi alanları; ardından kalınan semt seçilir.
- * Airbnb Deneyimler'deki gibi yalnızca renkli izometrik çizim ve ad; seçim tik yerine çerçeveyle gösterilir.
- * Çizimler belirli bir yeri değil, kategorinin genel simgesini gösterir.
+ * Airbnb Deneyimler'deki gibi yalnızca minyatür görsel ve ad; seçim tik yerine çerçeveyle gösterilir.
+ * Görseller belirli bir yeri değil, kategorinin genel simgesini gösterir.
  */
 export default function TripInterestsStep() {
   const { t, profile, setProfile } = useApp();

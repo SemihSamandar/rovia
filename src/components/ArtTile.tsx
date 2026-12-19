@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Image, type ImageSourcePropType, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import type { IsoArt } from './iso';
 import { Pressable } from './Pressable';
@@ -17,7 +17,8 @@ export function ArtTile({
   role,
   disabled,
 }: {
-  art: IsoArt;
+  /** İzometrik çizim (semtler) ya da hazır görsel (ilgi alanları). */
+  art: IsoArt | ImageSourcePropType;
   label: string;
   active: boolean;
   onPress: () => void;
@@ -36,19 +37,23 @@ export function ArtTile({
     >
       <View style={[styles.frame, active && styles.frameActive]}>
         <View style={[styles.art, active && styles.artActive]}>
-          <Svg width="100%" height="100%" viewBox={art.viewBox}>
-            {art.shapes.map((sh, i) => (
-              <Path
-                key={i}
-                d={sh.d}
-                fill={sh.fill ?? 'none'}
-                stroke={sh.stroke}
-                strokeWidth={sh.width}
-                strokeLinecap="round"
-                opacity={sh.opacity}
-              />
-            ))}
-          </Svg>
+          {isIsoArt(art) ? (
+            <Svg width="100%" height="100%" viewBox={art.viewBox}>
+              {art.shapes.map((sh, i) => (
+                <Path
+                  key={i}
+                  d={sh.d}
+                  fill={sh.fill ?? 'none'}
+                  stroke={sh.stroke}
+                  strokeWidth={sh.width}
+                  strokeLinecap="round"
+                  opacity={sh.opacity}
+                />
+              ))}
+            </Svg>
+          ) : (
+            <Image source={art} style={styles.image} resizeMode="contain" />
+          )}
         </View>
       </View>
       <Text style={[styles.label, active && styles.labelActive]} numberOfLines={1}>
@@ -56,6 +61,10 @@ export function ArtTile({
       </Text>
     </Pressable>
   );
+}
+
+function isIsoArt(art: IsoArt | ImageSourcePropType): art is IsoArt {
+  return typeof art === 'object' && art !== null && 'shapes' in art;
 }
 
 export const ART_GRID = StyleSheet.create({
@@ -77,6 +86,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.line,
   },
+  image: { width: '100%', height: '100%' },
   artActive: { backgroundColor: '#FFF8F3', borderColor: '#FFF8F3' },
   label: { marginTop: 4, paddingHorizontal: 6, fontSize: 16, fontWeight: '600', color: colors.ink },
   labelActive: { color: colors.accent },
