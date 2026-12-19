@@ -11,7 +11,7 @@ import { useApp } from '../../state/AppState';
 
 /**
  * Adım 3 — Kalınan semt (her günün başlangıcı); ardından yapay zekâ rotayı çizer.
- * İlgi alanı ekranıyla aynı çizimli kartlar: semtin karakterini anlatan izometrik sahne ve ad.
+ * İlgi alanı ekranıyla aynı kartlar: semtin simge yapısının minyatürü (yoksa izometrik sahne) ve ad.
  */
 export default function TripAreaStep() {
   const { t, profile, setProfile, setPlan } = useApp();
