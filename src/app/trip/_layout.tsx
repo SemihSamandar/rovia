@@ -1,4 +1,6 @@
 import { Stack } from 'expo-router';
+import { useEffect } from 'react';
+import { prefetchCategoryArt } from '../../components/categoryArt';
 import { colors } from '../../components/ui';
 
 // Akış her zaman ilk adımdan (tarihler) başlar.
@@ -6,6 +8,9 @@ export const unstable_settings = { anchor: 'dates' };
 
 /** Seyahat tercihleri: her soru kendi ekranında, adım adım. */
 export default function TripLayout() {
+  // İlgi alanı görselleri ilk adımdayken yüklenir; ikinci adıma gelince hazırdır.
+  useEffect(prefetchCategoryArt, []);
+
   return (
     <Stack
       screenOptions={{
