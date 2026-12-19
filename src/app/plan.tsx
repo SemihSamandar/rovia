@@ -1,5 +1,6 @@
 import { router } from "expo-router";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { Image, ScrollView, StyleSheet, Text, View } from "react-native";
+import { placeArt } from "../components/placeArt";
 import { Button, Muted, Screen, Title, colors } from "../components/ui";
 import { formatClock } from "../lib/geo";
 import { contentLang } from "../i18n/langs";
@@ -25,6 +26,7 @@ export default function PlanScreen() {
             {d.stops.map((s, i) => (
               <View key={s.poi.id} style={styles.stop}>
                 <Text style={styles.time}>{formatClock(s.arriveAt)}</Text>
+                <Image source={placeArt(s.poi)} style={styles.thumb} resizeMode="contain" />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.name}>
                     {s.poi.sofra ? "🍲 " : ""}
@@ -63,6 +65,7 @@ const styles = StyleSheet.create({
   summary: { fontSize: 14, lineHeight: 20, color: colors.muted, marginTop: -4 },
   stop: { flexDirection: "row", gap: 12 },
   time: { width: 50, fontVariant: ["tabular-nums"], color: colors.accent, fontWeight: "600" },
+  thumb: { width: 52, height: 52, marginTop: -6 },
   name: { fontSize: 16, color: colors.ink, fontWeight: "500" },
   meta: { fontSize: 13, color: colors.muted },
   booking: { fontSize: 12, color: colors.accent, marginTop: 2 },

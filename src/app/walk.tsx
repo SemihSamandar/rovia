@@ -2,9 +2,10 @@ import * as Location from 'expo-location';
 import * as Speech from 'expo-speech';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import MapView, { Marker, Polyline } from 'react-native-maps';
 import { walkingRoute, type Coordinate, type WalkingRoute } from '../../modules/rovia-directions';
+import { placeArt } from '../components/placeArt';
 import { Button, Muted, Screen, colors } from '../components/ui';
 import { routeForCard, themeForHour, toMap } from '../lib/cardMap';
 import {
@@ -457,14 +458,19 @@ export default function WalkScreen() {
       </MapView>
 
 
-      <Muted>
-        {t.next} · {index + 1}/{stops.length}
-      </Muted>
-      <Text style={styles.big}>
-        {target.sofra ? '🍲 ' : ''}
-        {target.name[lang]}
-      </Text>
-      <Text style={styles.dist}>{arrived ? t.arrived : dist !== null ? formatDistance(dist) : '…'}</Text>
+      <View style={styles.targetRow}>
+        <Image source={placeArt(target)} style={styles.targetArt} resizeMode="contain" />
+        <View style={{ flex: 1 }}>
+          <Muted>
+            {t.next} · {index + 1}/{stops.length}
+          </Muted>
+          <Text style={styles.big}>
+            {target.sofra ? '🍲 ' : ''}
+            {target.name[lang]}
+          </Text>
+          <Text style={styles.dist}>{arrived ? t.arrived : dist !== null ? formatDistance(dist) : '…'}</Text>
+        </View>
+      </View>
       {compassState === 'on' && <Muted>{t.pocketHint}</Muted>}
 
       <View style={styles.row}>
@@ -547,6 +553,8 @@ const styles = StyleSheet.create({
   guideGlyph: { fontSize: 40, color: '#fff', width: 44, textAlign: 'center' },
   guideDist: { fontSize: 24, fontWeight: '800', color: '#fff' },
   guideText: { fontSize: 15, color: '#D0D7DE' },
+  targetRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  targetArt: { width: 84, height: 84 },
   big: { fontSize: 24, fontWeight: '700', color: colors.ink },
   dist: { fontSize: 36, fontWeight: '800', color: colors.accent },
   ok: { color: colors.ok, fontWeight: '600' },
