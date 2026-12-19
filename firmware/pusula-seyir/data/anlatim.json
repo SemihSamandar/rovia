@@ -1,0 +1,191 @@
+{
+  "surum": 1,
+  "dil": "tr-TR",
+  "aciklama": "Pusula yarımada pilot rotası için durak anlatımları. Uygulama sırasıyla şunları okur: mevsim girişi, anlatım, mevsim ipucu. 'audio' doluysa TTS yerine o ses dosyası çalınır.",
+  "mevsimler": {
+    "kis": [
+      12,
+      1,
+      2
+    ],
+    "ilkbahar": [
+      3,
+      4,
+      5
+    ],
+    "yaz": [
+      6,
+      7,
+      8
+    ],
+    "sonbahar": [
+      9,
+      10,
+      11
+    ]
+  },
+  "duraklar": [
+    {
+      "i": 0,
+      "ad": "Ayasofya",
+      "m": 0,
+      "lat": 41.008012,
+      "lon": 28.978325,
+      "yapi": {
+        "lat": 41.008524,
+        "lon": 28.980054
+      },
+      "yaricap": 35,
+      "yon": "sağ önünüzde",
+      "giris": {
+        "kis": "Hoş geldiniz! Kışın İstanbul'u bir başka güzeldir; montunuzu iliklediyseniz yola çıkıyoruz.",
+        "ilkbahar": "Hoş geldiniz! Meydandaki laleler sizi selamlıyor; bahar yürüyüşü için harika bir gün.",
+        "yaz": "Hoş geldiniz! Güneş tepede, şapkanızı unutmayın; gölgeli köşelerden ilerleyeceğiz.",
+        "sonbahar": "Hoş geldiniz! Sonbaharın yumuşak ışığı kubbelere vuruyor; tam yürüyüş havası."
+      },
+      "anlatim": "Şu anda Sultanahmet Meydanı'ndasınız. Sağ önünüzde yükselen o dev kubbe, bin beş yüz yıla yakın süredir bu şehrin silüetini taşıyan Ayasofya. İmparator Justinianus, beş yüz otuz yedi yılında iki matematikçi mimara, Trallesli Anthemios ile Miletli İsidoros'a, adeta gökyüzünü taşıyan bir kubbe yaptırdı. Kubbenin eteğindeki kırk pencere öyle dizilmiş ki, içerideyken kubbe havada süzülüyormuş gibi görünür. Bin dört yüz elli üçten sonra minareler eklendi; bugün hem Bizans mozaiklerini hem Osmanlı hat levhalarını aynı mekânda görebilirsiniz.",
+      "ipucu": {
+        "kis": "Kuru bir kış gününde kubbenin gri kurşun örtüsü gökyüzüyle birleşir; fotoğraf için meydanın çeşme tarafına birkaç adım atın. Hazırsanız Gülhane'ye doğru yürüyoruz.",
+        "ilkbahar": "Nisanda meydandaki lale tarhları açar; fotoğrafı lalelerle birlikte çekmeyi unutmayın. Sıradaki durak Gülhane.",
+        "yaz": "Yazın meydandaki çeşmenin serinliği iyi gelir; suyunuzu tazeleyin. Sıradaki durak Gülhane.",
+        "sonbahar": "Akşamüstü ışığında kubbe kızıla döner; birkaç dakika durup izlemeye değer. Sıradaki durak Gülhane."
+      },
+      "audio": null
+    },
+    {
+      "i": 1,
+      "ad": "Gülhane Parkı",
+      "m": 312,
+      "lat": 41.010398,
+      "lon": 28.978998,
+      "yapi": {
+        "lat": 41.011422,
+        "lon": 28.979726
+      },
+      "yaricap": 35,
+      "yon": "sağınızda",
+      "giris": {
+        "kis": "Ve Gülhane'desiniz! Çınarlar yapraklarını dökmüş, park kışın o sakin, büyüleyici hâline bürünmüş.",
+        "ilkbahar": "Ve Gülhane'desiniz! Nisan geldiyse burası binlerce laleyle İstanbul'un en renkli bahçesi.",
+        "yaz": "Ve Gülhane'desiniz! Yüzyıllık ağaçların gölgesi, yazın şehrin ortasındaki en serin sığınak.",
+        "sonbahar": "Ve Gülhane'desiniz! Çınar yaprakları ayaklarınızın altında hışırdıyor, sonbaharın en güzel yürüyüşü burada."
+      },
+      "anlatim": "Sağınızda uzanan bu taş duvarlar, Topkapı Sarayı'nın dış surları, Sur-ı Sultani. Taşların ve tuğlaların sıra sıra örülüşüne yakından bakın; her onarım dönemi duvara kendi desenini bırakmış. Burası bir zamanlar sarayın gül bahçesiydi, adı da oradan geliyor. Bin sekiz yüz otuz dokuzda Tanzimat Fermanı tam bu bahçede okundu. Parkın derinlerinde, Roma döneminden kalma Gotlar Sütunu hâlâ ayakta; şehrin bu en eski anıtlarından biri yaklaşık on yedi yüz yıldır aynı yerde duruyor.",
+      "ipucu": {
+        "kis": "Biraz ilerleyip parkın ucundaki set üstündeki çay bahçesine çıkarsanız, Boğaz'ın kışın sisli maviliğine karşı sıcak bir çay ya da salep içebilirsiniz; inanın, buz gibi havada en güzel mola bu. Ardından Sirkeci'ye iniyoruz.",
+        "ilkbahar": "Lale festivali zamanındaysanız ana yoldan ayrılıp tarhların arasından yürüyün. Parkın ucundaki çay bahçesinde Boğaz manzarasına karşı bir çay molası verin. Sonra Sirkeci'ye iniyoruz.",
+        "yaz": "Parkın ucundaki set üstündeki çay bahçesinde Boğaz'dan esen meltemle soğuk bir limonata içmeden geçmeyin. Sonra Sirkeci'ye iniyoruz.",
+        "sonbahar": "Parkın ucundaki çay bahçesinde, Boğaz'a karşı ince belli bardakta bir çay; sonbaharın tadı tam olarak budur. Sonra Sirkeci'ye iniyoruz."
+      },
+      "audio": null
+    },
+    {
+      "i": 2,
+      "ad": "Sirkeci Garı",
+      "m": 882,
+      "lat": 41.01445,
+      "lon": 28.976276,
+      "yapi": {
+        "lat": 41.015221,
+        "lon": 28.976821
+      },
+      "yaricap": 35,
+      "yon": "sağınızda",
+      "giris": {
+        "kis": "Sirkeci'ye vardınız! Kış akşamlarında garın pencerelerinden süzülen ışık, eski bir romanın sahnesi gibidir.",
+        "ilkbahar": "Sirkeci'ye vardınız! Bahar güneşi garın renkli camlarında oynuyor.",
+        "yaz": "Sirkeci'ye vardınız! Yaz kalabalığının ortasında bu bina hâlâ eski zamanların sükûnetini taşıyor.",
+        "sonbahar": "Sirkeci'ye vardınız! Sonbahar yağmuru sonrası kaldırımlar parlarken gar bambaşka görünür."
+      },
+      "anlatim": "Sağınızdaki şu zarif bina Sirkeci Garı. Bin sekiz yüz doksanda Alman mimar August Jasmund tarafından tamamlandı; kemerli pencerelerine ve büyük yuvarlak gül pencerelerine dikkat edin, Doğu ile Batı mimarisini aynı cephede buluşturur. Burası efsanevi Doğu Ekspresi'nin son durağıydı; Paris'ten yola çıkan yolcular trenden tam burada inerdi. Agatha Christie'nin İstanbul maceraları da bu trenle başlar. Garın içindeki eski bekleme salonunu ve küçük demiryolu müzesini görmek için birkaç dakikanızı ayırabilirsiniz.",
+      "ipucu": {
+        "kis": "Soğuk elleriniz için iyi haber: bir sonraki durak Eminönü ve orada kestane kebap kokusu sizi bekliyor. Sahile doğru ilerliyoruz.",
+        "ilkbahar": "Sahile doğru ilerlerken martılar size eşlik edecek; sıradaki durak Eminönü ve Yeni Cami.",
+        "yaz": "Sıradaki durak Eminönü; denizden gelen serin rüzgârı yüzünüzde hissedeceksiniz.",
+        "sonbahar": "Sıradaki durak Eminönü; köşebaşında közde kestanelerin ilk kokusu başladı bile."
+      },
+      "audio": null
+    },
+    {
+      "i": 3,
+      "ad": "Yeni Cami",
+      "m": 1270,
+      "lat": 41.01638,
+      "lon": 28.973309,
+      "yapi": {
+        "lat": 41.016833,
+        "lon": 28.972187
+      },
+      "yaricap": 35,
+      "yon": "sol önünüzde",
+      "giris": {
+        "kis": "Eminönü'ndesiniz! Kışın burası buharı tüten simit tezgâhları ve güvercin kanatlarıyla canlanır.",
+        "ilkbahar": "Eminönü'ndesiniz! Bahar havası meydanı rengârenk bir pazara çeviriyor.",
+        "yaz": "Eminönü'ndesiniz! İskelelerin uğultusu, vapur düdükleri ve yaz kalabalığı; İstanbul'un kalbi burada atıyor.",
+        "sonbahar": "Eminönü'ndesiniz! Sonbaharın serinliğinde meydan, baharat kokularıyla daha da davetkâr."
+      },
+      "anlatim": "Sol önünüzde merdivenleriyle yükselen yapı Yeni Cami. Adı yeni ama hikâyesi uzun: bin beş yüz doksan yedide Safiye Sultan'ın emriyle Mimar Davut Ağa başlattı, inşaat tam altmış yılı aşkın sürdü ve ancak bin altı yüz altmış beşte Turhan Hatice Sultan tamamladı. Avlusundaki güvercinler artık bu meydanın sahibi gibidir. Hemen yanında, caminin külliyesinin bir parçası olarak yapılan Mısır Çarşısı var; kapısından girer girmez tarçın, kimyon ve taze kahve kokusu sizi içeri çekecek.",
+      "ipucu": {
+        "kis": "Çarşının arka sokağında taze çekilmiş Türk kahvesi kuyruğuna katılın ya da bir kâse salep alın; içinizi ısıtır. Sonra Galata Köprüsü'ne doğru yürüyoruz.",
+        "ilkbahar": "Mısır Çarşısı'nın yanındaki fide ve çiçek pazarına göz atın; baharın en canlı köşesi orası. Sonra köprüye geçiyoruz.",
+        "yaz": "İskele tarafında soğuk bir şalgam ya da limonatayla serinleyin. Sonra köprüye geçiyoruz.",
+        "sonbahar": "Çarşıdan biraz lokum ve kuru incir almadan geçmeyin; yolun geri kalanında iyi gider. Sonra köprüye geçiyoruz."
+      },
+      "audio": null
+    },
+    {
+      "i": 4,
+      "ad": "Galata Köprüsü",
+      "m": 1770,
+      "lat": 41.01898,
+      "lon": 28.972163,
+      "yapi": {
+        "lat": 41.020066,
+        "lon": 28.97293
+      },
+      "yaricap": 35,
+      "yon": "tam önünüzde",
+      "giris": {
+        "kis": "Galata Köprüsü'nün başındasınız! Kışın Haliç'in üzerinde sis dolaşır, martılar rüzgâra karşı asılı kalır.",
+        "ilkbahar": "Galata Köprüsü'nün başındasınız! Bahar rüzgârı Haliç'in sularını kırıştırıyor.",
+        "yaz": "Galata Köprüsü'nün başındasınız! Yazın gün batımı tam karşınızdaki tepelerin arkasına iner.",
+        "sonbahar": "Galata Köprüsü'nün başındasınız! Sonbaharda Haliç'in suyu gökyüzünün grisini ve altınını birlikte yansıtır."
+      },
+      "anlatim": "Tam önünüzde uzanan bu köprü, Haliç'in iki yakasını, tarihi yarımadayla Galata'yı birbirine bağlıyor. Bu noktada yüzyıllar boyunca ahşap ve demir köprüler kuruldu; bugün üzerinden geçeceğiniz köprü bin dokuz yüz doksan dörtte açıldı. Üst katta oltalarını sıra sıra uzatmış balıkçıları göreceksiniz; onlar köprünün asıl sakinleri. Yürürken sağ tarafınıza, Boğaz'a ve Kız Kulesi yönüne bakın; sol tarafta ise Haliç, Süleymaniye'nin silüetiyle birlikte kıvrılıp gidiyor.",
+      "ipucu": {
+        "kis": "Kış hamsi mevsimi demek: köprünün başındaki teknelerden sıcak bir balık ekmek alın ya da alt kattaki lokantalarda bir hamsi tava için durun. Martılara dikkat, onlar da sizin kadar acıkmış olabilir!",
+        "ilkbahar": "Baharda köprüden geçerken balıkçıların kovalarına göz atın; istavrit mevsimi başlamıştır. Karşı yakada sizi kule bekliyor.",
+        "yaz": "Gün batımına denk geldiyseniz köprünün ortasında durun; yarımadanın kubbeleri kızıla boyanırken İstanbul'un en güzel manzarası tam burası.",
+        "sonbahar": "Sonbahar lüfer zamanıdır; balıkçılara bugün ne tuttuklarını sorun, İstanbullu sohbetin en güzeli budur. Karşı yakada sizi kule bekliyor."
+      },
+      "audio": null
+    },
+    {
+      "i": 5,
+      "ad": "Galata Kulesi",
+      "m": 2568,
+      "lat": 41.025013,
+      "lon": 28.974328,
+      "yapi": {
+        "lat": 41.025635,
+        "lon": 28.974213
+      },
+      "yaricap": 35,
+      "yon": "sol önünüzde",
+      "giris": {
+        "kis": "Ve son durak: Galata Kulesi! Yokuşu çıktınız, tebrikler; kış soğuğunda bu tırmanış az iş değil.",
+        "ilkbahar": "Ve son durak: Galata Kulesi! Bahar güneşi kulenin taşlarını ısıtıyor.",
+        "yaz": "Ve son durak: Galata Kulesi! Yokuşu bu sıcakta çıktınız, kendinizi bir dondurmayla ödüllendirin.",
+        "sonbahar": "Ve son durak: Galata Kulesi! Sonbahar akşamlarında kulenin ışıkları en romantik hâlini alır."
+      },
+      "anlatim": "Sol önünüzde yükselen bu taş kule, bin üç yüz kırk sekizde Cenevizliler tarafından inşa edildi ve yaklaşık altmış yedi metre yüksekliğiyle yüzyıllarca yangın gözetleme kulesi olarak şehri izledi. Rivayete göre on yedinci yüzyılda Hezarfen Ahmed Çelebi, kendi yaptığı kanatlarla bu kulenin tepesinden atlayıp Boğaz'ın üzerinden süzülerek Üsküdar'a kadar uçtu. Bunu Evliya Çelebi anlatır. Bugün kulenin seyir terasından tüm yürüyüşünüzü, Ayasofya'dan Galata Köprüsü'ne kadar tek bakışta görebilirsiniz.",
+      "ipucu": {
+        "kis": "Rotayı tamamladınız! Kulenin etrafındaki küçük kafelerden birine girip sıcak bir çikolata ya da Türk kahvesi eşliğinde biraz dinlenin. Pusula ile yürüdüğünüz için teşekkürler, bir sonraki keşifte görüşmek üzere!",
+        "ilkbahar": "Rotayı tamamladınız! Kulenin çevresindeki dar sokaklar baharda sokak müzisyenleriyle dolar; biraz dolaşmanızı öneririz. Pusula ile yürüdüğünüz için teşekkürler!",
+        "yaz": "Rotayı tamamladınız! Gün batımını kulenin terasından izlemek için biraz bekleyin, değecek. Pusula ile yürüdüğünüz için teşekkürler!",
+        "sonbahar": "Rotayı tamamladınız! Galip Dede Caddesi'nden aşağı süzülen müzik dükkânlarına bir göz atın. Pusula ile yürüdüğünüz için teşekkürler!"
+      },
+      "audio": null
+    }
+  ]
+}

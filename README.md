@@ -30,10 +30,14 @@ src/
     translator.ts Çeviri arayüzü + çevrimdışı ifade sözlüğü
     geo.ts        Mesafe, yön, yürüme süresi
   data/pois.ts    Pilot bölge (Sultanahmet) durakları ve hikâyeleri
+  data/narration.ts Mevsimlik, yöne duyarlı durak anlatımları (TR)
   i18n/           TR / EN arayüz metinleri
   state/          Uygulama durumu (cihazda saklanır)
 docs/
   ble-protocol.md Telefon ↔ pusula protokolü
+firmware/
+  pusula-seyir/   Kart: 3B Tarihi Yarımada haritası + Rovia rotası (önerilen)
+  rovia-compass/  Kart: haritasız navigasyon ekranı (ilk sürüm)
 ```
 
 **Sıfırdan model eğitmiyoruz.** Rota planlayıcı ve çevirmen birer arayüzdür; hazır YZ, harita ve
