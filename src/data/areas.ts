@@ -16,6 +16,20 @@ export const AREAS: Area[] = [
   { id: 'galata', name: 'Galata · Karaköy', lat: 41.0247, lng: 28.9745, near: ['galata-kulesi'] },
 ];
 
+/** Bir noktaya en yakın semt (haritadan seçilen konumu adlandırmak için). */
+export function nearestArea(p: LatLng): Area {
+  let best = AREAS[0];
+  let bestD = Infinity;
+  for (const a of AREAS) {
+    const d = (a.lat - p.lat) ** 2 + ((a.lng - p.lng) * Math.cos((p.lat * Math.PI) / 180)) ** 2;
+    if (d < bestD) {
+      bestD = d;
+      best = a;
+    }
+  }
+  return best;
+}
+
 /** Profildeki semti bulur; eski sürümlerin "Sultanahmet" gibi değerlerini de tanır. */
 export function findArea(id: string): Area {
   const key = id.trim().toLowerCase();

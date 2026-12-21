@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View, type ImageSourcePropType } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import type { IsoArt } from './iso';
 import { Pressable } from './Pressable';
@@ -11,13 +11,16 @@ import { colors } from './ui';
  */
 export function ArtTile({
   art,
+  image,
   label,
   active,
   onPress,
   role,
   disabled,
 }: {
-  art: IsoArt;
+  /** Çizim: ya izometrik diorama ya da hazır görsel. */
+  art?: IsoArt;
+  image?: ImageSourcePropType;
   label: string;
   active: boolean;
   onPress: () => void;
@@ -35,20 +38,24 @@ export function ArtTile({
       style={({ pressed }) => [styles.tile, pressed && { opacity: 0.8 }]}
     >
       <View style={[styles.frame, active && styles.frameActive]}>
-        <View style={[styles.art, active && styles.artActive]}>
-          <Svg width="100%" height="100%" viewBox={art.viewBox}>
-            {art.shapes.map((sh, i) => (
-              <Path
-                key={i}
-                d={sh.d}
-                fill={sh.fill ?? 'none'}
-                stroke={sh.stroke}
-                strokeWidth={sh.width}
-                strokeLinecap="round"
-                opacity={sh.opacity}
-              />
-            ))}
-          </Svg>
+        <View style={image ? styles.photo : [styles.art, active && styles.artActive]}>
+          {image ? (
+            <Image source={image} style={styles.image} resizeMode="contain" fadeDuration={0} />
+          ) : art ? (
+            <Svg width="100%" height="100%" viewBox={art.viewBox}>
+              {art.shapes.map((sh, i) => (
+                <Path
+                  key={i}
+                  d={sh.d}
+                  fill={sh.fill ?? 'none'}
+                  stroke={sh.stroke}
+                  strokeWidth={sh.width}
+                  strokeLinecap="round"
+                  opacity={sh.opacity}
+                />
+              ))}
+            </Svg>
+          ) : null}
         </View>
       </View>
       <Text style={[styles.label, active && styles.labelActive]} numberOfLines={1}>
@@ -66,7 +73,7 @@ const styles = StyleSheet.create({
   tile: { width: '48%' },
   // Çerçeve her zaman yer kaplar (şeffaf), seçilince kırmızılaşır: içerik kaymaz.
   frame: { borderRadius: 20, borderWidth: 2.5, borderColor: 'transparent', padding: 3 },
-  frameActive: { borderColor: colors.accent },
+  frameActive: { borderColor: colors.brand },
   // Dioramalar neredeyse kare; 1.1 oranıyla kutuyu doldururlar.
   art: {
     width: '100%',
@@ -77,7 +84,17 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.line,
   },
-  artActive: { backgroundColor: '#FFF8F3', borderColor: '#FFF8F3' },
-  label: { marginTop: 4, paddingHorizontal: 6, fontSize: 16, fontWeight: '600', color: colors.ink },
+  // Hazır görseller zeminsiz: sayfanın rengi üzerinde, yalnız seçim çerçevesiyle.
+  photo: { width: '100%', aspectRatio: 1.1, padding: 6 },
+  image: { width: '100%', height: '100%' },
+  artActive: { backgroundColor: '#FBF3DF', borderColor: '#FBF3DF' },
+  label: {
+    marginTop: 4,
+    paddingHorizontal: 6,
+    fontSize: 16,
+    fontWeight: '600',
+    color: colors.ink,
+    textAlign: 'center',
+  },
   labelActive: { color: colors.accent },
 });

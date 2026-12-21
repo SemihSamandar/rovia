@@ -1,3 +1,4 @@
+import { Anton_400Regular, useFonts } from '@expo-google-fonts/anton';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { colors } from '../components/ui';
@@ -30,7 +31,9 @@ function RootStack() {
   const { ready: authReady, session } = useAuth();
   const uid = session?.uid ?? null;
   const langSynced = useLangSync(authReady ? uid : null, ready && authReady);
-  if (!ready || !authReady || !langSynced) return null;
+  // Başlık yazı tipi; yüklenemezse sistem yazı tipiyle devam edilir.
+  const [fontsLoaded, fontError] = useFonts({ Anton_400Regular });
+  if (!ready || !authReady || !langSynced || (!fontsLoaded && !fontError)) return null;
   // Her girişten sonra önce dil listesi; onaylanınca seyahat adımları.
   const langConfirmed = !!uid && langConfirmedFor === uid;
 

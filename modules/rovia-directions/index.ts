@@ -43,7 +43,24 @@ export interface NavSnapshot {
   stops: Pixel[];
 }
 
+/** Yazarken gelen yer önerisi; konumu `resolvePlace` ile alınır. */
+export interface PlaceSuggestion {
+  id: string;
+  name: string;
+  /** Sokak, semt gibi kısa açıklama; boş olabilir. */
+  detail: string;
+}
+
+/** Konumu belli bir yer. */
+export interface Place extends Coordinate {
+  name: string;
+  detail: string;
+}
+
 interface RoviaDirectionsNative {
+  suggestPlaces?(query: string, center: Coordinate, radius: number): Promise<PlaceSuggestion[]>;
+  resolvePlace?(id: string): Promise<Place | null>;
+  searchPlaces?(query: string, center: Coordinate, radius: number): Promise<Place[]>;
   walkingRoute(points: Coordinate[]): Promise<WalkingRoute>;
   navSnapshot(options: NavSnapshotOptions): Promise<NavSnapshot>;
 }
@@ -69,4 +86,41 @@ export async function walkingRoute(points: Coordinate[]): Promise<WalkingRoute |
 export async function navSnapshot(options: NavSnapshotOptions): Promise<NavSnapshot | null> {
   if (!native) return null;
   return native.navSnapshot(options);
+}
+
+/**
+ * Yazarken yer önerileri (Apple Haritalar otomatik tamamlama, internet gerekir); merkez
+ * çevresindekiler öne çıkar. Modül ya da işlev yoksa null döner; hata olursa boş liste.
+ */
+export async function suggestPlaces(query: string, center: Coordinate, radius = 15000): Promise<PlaceSuggestion[] | null> {
+  if (!native?.suggestPlaces) return null;
+  try {
+    return await native.suggestPlaces(query, center, radius);
+  } catch {
+    return [];
+  }
+}
+
+/** Bir öneriyi konuma çevirir; bulunamazsa null. */
+export async function resolvePlace(id: string): Promise<Place | null> {
+  if (!native?.resolvePlace) return null;
+  try {
+    return await native.resolvePlace(id);
+  } catch {
+    return null;
+  }
+}
+
+
+/**
+ * Bir yeri adıyla, merkez çevresinde arar (Apple Haritalar); koordinatlı en fazla beş sonuç.
+ * Modül ya da işlev yoksa (Android, eski build) null; hata olursa boş liste.
+ */
+export async function searchPlaces(query: string, center: Coordinate, radius = 20000): Promise<Place[] | null> {
+  if (!native?.searchPlaces) return null;
+  try {
+    return await native.searchPlaces(query, center, radius);
+  } catch {
+    return [];
+  }
 }

@@ -4,10 +4,13 @@ import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-nat
 import { Pressable } from './Pressable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../state/AppState';
-import { colors } from './ui';
+import { DISPLAY_FONT, colors } from './ui';
 
 /** Seyahat tercihleri akışındaki adım sayısı (tarihler, ilgi alanları). */
 export const TRIP_STEPS = 3;
+
+/** Anton'da Kiril ve Arap harfi yok: bu dillerde başlık sistem yazı tipinde kalır. */
+const NO_DISPLAY_FONT = ['ru', 'ar'];
 
 /**
  * Adım adım akış ekranı: üstte büyük başlık, altta ilerleme çubuğu ile
@@ -24,6 +27,7 @@ export function StepScreen({
   busy,
   onNext,
   topRight,
+  fill,
 }: {
   step: number; // 1'den başlar
   total: number;
@@ -36,27 +40,50 @@ export function StepScreen({
   onNext: () => void;
   /** Sağ üstte küçük bir eylem (ör. çıkış). */
   topRight?: ReactNode;
+  /** İçerik kaydırılmaz, başlığın altındaki tüm alanı kaplar (ör. harita). */
+  fill?: boolean;
 }) {
-  const { t } = useApp();
+  const { t, profile } = useApp();
   const insets = useSafeAreaInsets();
   const canGoBack = useCanGoBack();
 
+  const head = (
+    <>
+      <View style={styles.topRow}>
+        <Text style={styles.kicker}>
+          {t.step} {step} / {total}
+        </Text>
+        {topRight}
+      </View>
+      <Text
+        style={[styles.title, !NO_DISPLAY_FONT.includes(profile.lang) && { fontFamily: DISPLAY_FONT, fontWeight: 'normal' }]}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.5}
+      >
+        {title.toLocaleUpperCase(profile.lang)}
+      </Text>
+      {hint ? <Text style={styles.hint}>{hint}</Text> : null}
+    </>
+  );
+
   return (
     <View style={styles.root}>
-      <ScrollView
-        contentContainerStyle={[styles.body, { paddingTop: insets.top + 24 }]}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.topRow}>
-          <Text style={styles.kicker}>
-            {t.step} {step} / {total}
-          </Text>
-          {topRight}
+      {fill ? (
+        <View style={[styles.body, styles.fillBody, { paddingTop: insets.top + 24 }]}>
+          {head}
+          <View style={[styles.content, styles.fillContent]}>{children}</View>
         </View>
-        <Text style={styles.title}>{title}</Text>
-        {hint ? <Text style={styles.hint}>{hint}</Text> : null}
-        <View style={styles.content}>{children}</View>
-      </ScrollView>
+      ) : (
+        <ScrollView
+          contentContainerStyle={[styles.body, { paddingTop: insets.top + 24 }]}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          {head}
+          <View style={styles.content}>{children}</View>
+        </ScrollView>
+      )}
 
       <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
         <View style={styles.progress}>
@@ -85,7 +112,7 @@ export function StepScreen({
               pressed && { opacity: 0.8 },
             ]}
           >
-            {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.nextText}>{nextLabel ?? t.nextStep}</Text>}
+            {busy ? <ActivityIndicator color={colors.ink} /> : <Text style={styles.nextText}>{nextLabel ?? t.nextStep}</Text>}
           </Pressable>
         </View>
       </View>
@@ -98,9 +125,13 @@ const styles = StyleSheet.create({
   body: { paddingHorizontal: 24, paddingBottom: 24, gap: 8 },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   kicker: { fontSize: 13, fontWeight: '600', color: colors.muted, letterSpacing: 0.5 },
-  title: { fontSize: 30, lineHeight: 36, fontWeight: '700', color: colors.ink },
+  // Adım başlığı: sunumdaki gibi Anton, büyük harf, sofra sarısı; tek satıra sığmazsa küçülür.
+  // Satır yüksekliği verilmez: sabit değer İ, Ç gibi harflerin noktasını kırpıyor.
+  title: { fontSize: 44, fontWeight: '800', color: colors.brand },
   hint: { fontSize: 16, lineHeight: 22, color: colors.muted },
   content: { marginTop: 20 },
+  fillBody: { flex: 1, paddingBottom: 16 },
+  fillContent: { flex: 1 },
 
   footer: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, backgroundColor: colors.bg },
   progress: { flexDirection: 'row', gap: 4 },
@@ -119,10 +150,10 @@ const styles = StyleSheet.create({
     height: 48,
     paddingHorizontal: 26,
     borderRadius: 10,
-    backgroundColor: colors.ink,
+    backgroundColor: colors.brand,
     alignItems: 'center',
     justifyContent: 'center',
   },
   nextDisabled: { backgroundColor: colors.line },
-  nextText: { color: '#fff', fontSize: 16, fontWeight: '600' },
+  nextText: { color: colors.ink, fontSize: 16, fontWeight: '700' },
 });
