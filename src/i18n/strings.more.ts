@@ -1,4 +1,3 @@
-import type { Interest } from '../lib/types';
 import type { Strings } from './strings';
 
 /** Türkçe ve İngilizce dışındaki arayüz dilleri. Anahtarlar `strings.ts` ile birebir aynıdır. */
@@ -387,11 +386,3 @@ export const ar: Strings = {
   signOut: 'تسجيل الخروج',
 };
 
-export const MORE_INTEREST_LABELS: Record<'de' | 'fr' | 'es' | 'it' | 'ru' | 'ar', Record<Interest, string>> = {
-  de: { history: 'Geschichte', architecture: 'Architektur', food: 'Essen', museum: 'Museen', market: 'Märkte', nature: 'Parks' },
-  fr: { history: 'Histoire', architecture: 'Architecture', food: 'Cuisine', museum: 'Musées', market: 'Marchés', nature: 'Parcs' },
-  es: { history: 'Historia', architecture: 'Arquitectura', food: 'Comida', museum: 'Museos', market: 'Mercados', nature: 'Parques' },
-  it: { history: 'Storia', architecture: 'Architettura', food: 'Cibo', museum: 'Musei', market: 'Mercati', nature: 'Parchi' },
-  ru: { history: 'История', architecture: 'Архитектура', food: 'Еда', museum: 'Музеи', market: 'Рынки', nature: 'Парки' },
-  ar: { history: 'التاريخ', architecture: 'العمارة', food: 'الطعام', museum: 'المتاحف', market: 'الأسواق', nature: 'الحدائق' },
-};

@@ -6,7 +6,22 @@ export type Lang = 'tr' | 'en' | 'de' | 'fr' | 'es' | 'it' | 'ru' | 'ar';
 /** İçeriğin (mekân adı, hikâye, sofra ifadesi) yazılı olduğu diller. */
 export type ContentLang = 'tr' | 'en';
 
-export type Interest = 'history' | 'architecture' | 'food' | 'museum' | 'market' | 'nature';
+/** İlgi alanları; ekrandaki sırayla. Convex doğrulayıcıları da bu listeden kurulur. */
+export const INTERESTS = [
+  'history',
+  'architecture',
+  'museum',
+  'art',
+  'food',
+  'coffee',
+  'market',
+  'nature',
+  'view',
+  'sea',
+  'fun',
+  'night',
+] as const;
+export type Interest = (typeof INTERESTS)[number];
 
 export interface Profile {
   lang: Lang;
@@ -28,6 +43,8 @@ export interface Poi extends LatLng {
   id: string;
   name: Record<ContentLang, string>;
   category: Interest;
+  /** Ana kategorinin dışında uyduğu ilgi alanları (ör. Galata Kulesi: manzara). */
+  tags?: Interest[];
   /** Opening hours, 24h, local time. */
   opens: number;
   closes: number;
@@ -48,6 +65,8 @@ export interface RouteStop {
   walkMin: number; // from previous stop
   /** Rota hazırlanırken indirilen seslendirilmiş anlatım (narration klasöründeki dosya adı). */
   audio?: string;
+  /** Bu durağa yürürken çalan seslendirilmiş duyuru ("Sıradaki durağımız …"). */
+  announce?: string;
 }
 
 export interface DayPlan {
@@ -57,4 +76,9 @@ export interface DayPlan {
   /** Yapay zekânın verdiği gün başlığı ve özeti (yerel planlayıcıda yok). */
   title?: string;
   summary?: string;
+}
+
+/** Mekân seçilen ilgi alanlarından birine ana kategorisiyle ya da etiketleriyle uyuyor mu? */
+export function matchesInterest(poi: Pick<Poi, 'category' | 'tags'>, interests: readonly Interest[]): boolean {
+  return interests.includes(poi.category) || (poi.tags ?? []).some((t) => interests.includes(t));
 }

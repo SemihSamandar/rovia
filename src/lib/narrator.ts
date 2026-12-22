@@ -11,6 +11,17 @@ let modeSet = false;
 /** stopNarration'da artar: ses modu beklenirken durdurulan anlatım sonradan başlamasın. */
 let generation = 0;
 
+/**
+ * Ses oturumunu bir kez ayarlar: sessiz modda da çalsın; ekran kilitlenirse yarıda
+ * kesilmesin; müziği kısıp üstüne konuşsun. Cihazın konuşma sesi de aynı oturumu
+ * kullanır; ayarlanmazsa telefon sessizdeyken o da susar.
+ */
+async function ensureAudioMode() {
+  if (modeSet) return;
+  await setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: 'duckOthers' });
+  modeSet = true;
+}
+
 function release() {
   const p = player;
   player = null;
@@ -31,14 +42,14 @@ export async function narrate(opts: {
   stopNarration();
   const gen = generation;
   const file = narrationFile(opts.audio);
+  try {
+    await ensureAudioMode();
+  } catch (e) {
+    console.warn('Ses modu ayarlanamadı:', e);
+  }
+  if (gen !== generation) return file ? 'audio' : 'speech';
   if (file) {
     try {
-      if (!modeSet) {
-        // Sessiz modda da çalsın; ekran kilitlenirse yarıda kesilmesin; müziği kısıp üstüne konuşsun.
-        await setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: 'duckOthers' });
-        modeSet = true;
-      }
-      if (gen !== generation) return 'audio';
       const p = createAudioPlayer(file.uri);
       player = p;
       p.addListener('playbackStatusUpdate', (s) => {
@@ -54,7 +65,8 @@ export async function narrate(opts: {
       release();
     }
   }
-  Speech.speak(opts.text, { language: opts.language, onDone: opts.onDone });
+  // Uygulamanın ses oturumunu kullansın (yukarıdaki ayarla sessiz modda da duyulur).
+  Speech.speak(opts.text, { language: opts.language, useApplicationAudioSession: true, onDone: opts.onDone });
   return 'speech';
 }
 

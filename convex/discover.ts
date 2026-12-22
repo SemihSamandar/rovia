@@ -2,7 +2,7 @@ import { ConvexError, v } from 'convex/values';
 import { action } from './_generated/server';
 import { MAX_ITEMS, season, synthesize } from './narration';
 import { chatJson } from './openrouter';
-import { MAX_TRIP_DAYS } from '../src/lib/types';
+import { INTERESTS, MAX_TRIP_DAYS, type Interest } from '../src/lib/types';
 
 /**
  * Hazır mekân listesi olmayan yerler (İstanbul'un Tarihi Yarımadası dışı) için rota:
@@ -13,16 +13,9 @@ import { MAX_TRIP_DAYS } from '../src/lib/types';
  */
 
 const contentLang = v.union(v.literal('tr'), v.literal('en'));
-const interest = v.union(
-  v.literal('history'),
-  v.literal('architecture'),
-  v.literal('food'),
-  v.literal('museum'),
-  v.literal('market'),
-  v.literal('nature'),
-);
-const CATEGORIES = ['history', 'architecture', 'food', 'museum', 'market', 'nature'] as const;
-type Category = (typeof CATEGORIES)[number];
+const interest = v.union(...INTERESTS.map((i) => v.literal(i)));
+const CATEGORIES = INTERESTS;
+type Category = Interest;
 
 const place = v.object({
   name: v.string(),

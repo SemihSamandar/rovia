@@ -1,5 +1,5 @@
-import type { Interest, Lang } from '../lib/types';
-import { MORE_INTEREST_LABELS, ar, de, es, fr, it, ru } from './strings.more';
+import type { Lang } from '../lib/types';
+import { ar, de, es, fr, it, ru } from './strings.more';
 
 const tr = {
   tagline: 'Başını kaldır. Şehri keşfet.',
@@ -133,8 +133,3 @@ const en: Strings = {
 
 export const STRINGS: Record<Lang, Strings> = { tr, en, de, fr, es, it, ru, ar };
 
-export const INTEREST_LABELS: Record<Lang, Record<Interest, string>> = {
-  tr: { history: 'Tarih', architecture: 'Mimari', food: 'Yemek', museum: 'Müze', market: 'Çarşı', nature: 'Park' },
-  en: { history: 'History', architecture: 'Architecture', food: 'Food', museum: 'Museums', market: 'Markets', nature: 'Parks' },
-  ...MORE_INTEREST_LABELS,
-};

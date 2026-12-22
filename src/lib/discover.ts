@@ -76,7 +76,7 @@ export async function discoverPlaces(profile: Profile, start: LatLng, label?: st
         visitMin: p.visitMin,
         storyRadius: p.radiusM,
         story: { tr: p.summary, en: p.summary },
-        ...(p.category === 'food' ? { sofra: true } : {}),
+        ...(p.category === 'food' || p.category === 'coffee' ? { sofra: true } : {}),
         ...(p.ticketed ? { bookable: true } : {}),
       };
     }

@@ -47,7 +47,6 @@ export async function prepareNarration(plan: DayPlan[], profile: Profile): Promi
   const files = await download(
     res.map((r) => ({ key: `${r.poiId}|${r.season}`, name: `${r.poiId}-${r.season}-${lang}-${shortHash(r.url)}.mp3`, url: r.url })),
   );
-  cleanup(new Set(files.values()));
   return plan.map((d) => {
     const season = seasonForDay(profile.arrival, d.day);
     return { ...d, stops: d.stops.map((s) => ({ ...s, audio: files.get(`${s.poi.id}|${season}`) })) };
@@ -80,7 +79,6 @@ export async function prepareDiscoveredNarration(plan: DayPlan[], profile: Profi
   const files = await download(
     res.flatMap((r) => (r.url ? [{ key: r.id, name: `${r.id}-${lang}-${shortHash(r.url)}.mp3`, url: r.url }] : [])),
   );
-  cleanup(new Set(files.values()));
   return plan.map((d) => ({
     ...d,
     stops: d.stops.map((s) => {
@@ -113,7 +111,40 @@ async function download(entries: { key: string; name: string; url: string }[]): 
   return files;
 }
 
-/** Eski planlardan kalan sesleri temizle. */
+/**
+ * Duraklar arası duyuruları ("Sıradaki durağımız …") anlatımla aynı sesle seslendirtir ve
+ * indirir; her durağın `announce` alanı dolar. Günün ilk durağında duyuru yok.
+ */
+export async function prepareAnnouncements(plan: DayPlan[], profile: Profile): Promise<DayPlan[]> {
+  const lang = contentLang(profile.lang);
+  const items = plan.flatMap((d) =>
+    d.stops.flatMap((s, i) =>
+      i === 0 ? [] : [{ id: `${d.day}-${i}`, name: s.poi.name[lang], last: i === d.stops.length - 1, walkMin: s.walkMin }],
+    ),
+  );
+  if (!items.length) return plan;
+  const client = await convexClient();
+  const res = await client.action(api.narration.announce, { lang, items });
+  const files = await download(
+    res.map((r) => ({ key: r.id, name: `duyuru-${lang}-${shortHash(r.url)}.mp3`, url: r.url })),
+  );
+  return plan.map((d) => ({
+    ...d,
+    stops: d.stops.map((s, i) => ({ ...s, announce: files.get(`${d.day}-${i}`) })),
+  }));
+}
+
+/** Plan dışında kalan (eski rotalardan) sesleri siler; anlatım ve duyuru dosyaları kalır. */
+export function pruneNarration(plan: DayPlan[]) {
+  const keep = new Set<string>();
+  for (const d of plan)
+    for (const s of d.stops) {
+      if (s.audio) keep.add(s.audio);
+      if (s.announce) keep.add(s.announce);
+    }
+  cleanup(keep);
+}
+
 function cleanup(keep: Set<string>) {
   const folder = dir();
   if (!folder.exists) return;

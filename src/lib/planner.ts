@@ -1,5 +1,14 @@
 import { distance, walkMinutes } from './geo';
-import { MAX_TRIP_DAYS, type DayPlan, type Interest, type LatLng, type Poi, type Profile, type RouteStop } from './types';
+import {
+  MAX_TRIP_DAYS,
+  matchesInterest,
+  type DayPlan,
+  type Interest,
+  type LatLng,
+  type Poi,
+  type Profile,
+  type RouteStop,
+} from './types';
 
 /**
  * Rota planlayıcı.
@@ -21,7 +30,7 @@ const DAY_END = 19 * 60;
 const STOPS_PER_DAY = 5;
 
 function score(poi: Poi, interests: Interest[]): number {
-  let s = interests.includes(poi.category) ? 8 : 1; // seçilen kategoriler açık ara önde
+  let s = matchesInterest(poi, interests) ? 8 : 1; // seçilen kategoriler açık ara önde
   if (poi.sofra && interests.includes('food')) s += 2; // küçük esnaf kazanır
   return s;
 }
