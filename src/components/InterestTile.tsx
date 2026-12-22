@@ -1,4 +1,5 @@
-import { StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import type { Interest } from '../lib/types';
 import { InterestIcon } from './InterestIcon';
 import { Pressable } from './Pressable';
@@ -6,7 +7,8 @@ import { colors } from './ui';
 
 /**
  * İlgi alanı kutusu: ortada büyük çizgi ikon, altında ad. Zeminsiz, ince çerçeveli kare;
- * seçilince kutu bordoya döner ve ikon krem çizilir.
+ * seçilince kutu açık altın zemine ve sofra sarısı çerçeveye geçer, köşesinde onay işareti belirir.
+ * Yazı ve ikon koyu kalır: seçim renkle ve işaretle anlaşılır, okunurluk değişmez.
  * İki sütunlu ızgarada kullanılır (ART_GRID).
  */
 export function InterestTile({
@@ -31,11 +33,18 @@ export function InterestTile({
       <InterestIcon
         id={id}
         size={84}
-        color={active ? colors.bg : colors.ink}
+        color={colors.ink}
         accent={colors.brand}
-        background={active ? colors.ink : colors.bg}
+        background={active ? colors.accentSoft : colors.bg}
       />
-      <Text style={[styles.label, active && styles.labelActive]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+      {active && (
+        <View style={styles.check}>
+          <Svg width={14} height={14} viewBox="0 0 14 14">
+            <Path d="M3 7.4l2.7 2.7L11 4.6" stroke={colors.ink} strokeWidth={2} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+          </Svg>
+        </View>
+      )}
+      <Text style={styles.label} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
         {label}
       </Text>
     </Pressable>
@@ -56,7 +65,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 10,
   },
-  tileActive: { backgroundColor: colors.ink, borderColor: colors.ink },
+  tileActive: { backgroundColor: colors.accentSoft, borderColor: colors.brand },
+  check: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: colors.brand,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   label: { fontSize: 17, fontWeight: '700', color: colors.ink, textAlign: 'center' },
-  labelActive: { color: colors.bg },
 });
