@@ -8,6 +8,9 @@
  * @module
  */
 
+import type * as discover from "../discover.js";
+import type * as narration from "../narration.js";
+import type * as openrouter from "../openrouter.js";
 import type * as routes from "../routes.js";
 
 import type {
@@ -17,6 +20,9 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  discover: typeof discover;
+  narration: typeof narration;
+  openrouter: typeof openrouter;
   routes: typeof routes;
 }>;
 

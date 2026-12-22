@@ -2,18 +2,23 @@ import type { ReactNode } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { Pressable } from './Pressable';
 
+/** Renkler jüri sunumunun paletinden: krem zemin, koyu bordo yazı, sofra sarısı. */
 export const colors = {
-  bg: '#FBF6EE',
-  ink: '#1E1B18',
-  muted: '#6B625A',
-  accent: '#C4552D', // sofra kırmızısı
-  accentSoft: '#F3DED3',
-  line: '#E6DCCF',
+  bg: '#F6EEE3', // krem
+  ink: '#2A1418', // koyu bordo
+  muted: '#6E5B57',
+  brand: '#F2C046', // sofra sarısı: dolgular, seçim, büyük başlıklar
+  accent: '#8B5A00', // altın kahve: krem üzerinde okunması gereken vurgu yazıları
+  accentSoft: '#F7E5B8',
+  line: '#E5D8C7',
   ok: '#2F7D5B',
 };
 
 /** Marka yazı tipi (logo ve slogan): sistemde hazır gelen serif. */
 export const BRAND_FONT = Platform.select({ ios: 'Georgia', default: 'serif' });
+
+/** Başlık yazı tipi: sunumdaki dar, kalın Anton. Kök düzende yüklenir. */
+export const DISPLAY_FONT = 'Anton_400Regular';
 
 export const BUTTON_HEIGHT = 58;
 
@@ -91,16 +96,16 @@ export function Button({
 const VARIANTS: Record<ButtonVariant, { box: ViewStyle; text: { color: string }; arrowBg: string; arrowFg: string }> = {
   primary: {
     box: {
-      backgroundColor: colors.accent,
+      backgroundColor: colors.brand,
       shadowColor: colors.accent,
-      shadowOpacity: 0.35,
+      shadowOpacity: 0.25,
       shadowRadius: 14,
       shadowOffset: { width: 0, height: 8 },
       elevation: 6,
     },
-    text: { color: '#fff' },
-    arrowBg: 'rgba(255,255,255,0.22)',
-    arrowFg: '#fff',
+    text: { color: colors.ink },
+    arrowBg: 'rgba(42,20,24,0.12)',
+    arrowFg: colors.ink,
   },
   ghost: {
     box: { backgroundColor: colors.accentSoft },

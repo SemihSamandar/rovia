@@ -1,30 +1,62 @@
-import { ConvexHttpClient } from 'convex/browser';
 import { api } from '../../convex/_generated/api';
 import { findArea } from '../data/areas';
 import { POIS } from '../data/pois';
-import { auth } from './firebase';
+import { convexClient } from './convexClient';
+import { discoverPlaces, nearCurated } from './discover';
+import { prepareDiscoveredNarration, prepareNarration } from './narrationAudio';
 import { planner, scheduleDay } from './planner';
 import type { DayPlan, Poi, Profile } from './types';
 
-const CONVEX_URL = process.env.EXPO_PUBLIC_CONVEX_URL;
+/**
+ * Rotayı hazırlar. İstanbul'un elle yazılmış duraklarının kapsadığı yerde: önce duraklar
+ * (yapay zekâ, olmazsa yerel planlayıcı), ardından her durağın seslendirilmiş anlatımı.
+ * Başka her yerde: yapay zekâ yakındaki gerçek gezilecek yerleri bulur, konumları Apple
+ * Haritalar'da doğrulanır, günleri yerel planlayıcı dizer; anlatımı yapay zekâ yazar ve
+ * hemen seslendirilir. Kullanıcı yola çıktığında her şey telefonda hazırdır. Ses
+ * alınamazsa plan yine döner; o duraklarda cihazın sesi okur.
+ *
+ * `label`: haritada seçilen yerin adı (yapay zekâya bağlam). Hazır listesi olmayan yerde
+ * yer bulunamazsa hata fırlatır.
+ */
+export async function planTrip(profile: Profile, label?: string): Promise<{ plan: DayPlan[]; source: 'ai' | 'local' }> {
+  const start = profile.stay ?? findArea(profile.stayArea);
+  if (!nearCurated(start)) {
+    const pois = await discoverPlaces(profile, start, label);
+    const plan = await planner.plan(profile, pois, start);
+    try {
+      return { plan: await prepareDiscoveredNarration(plan, profile), source: 'ai' };
+    } catch (e) {
+      console.warn('Anlatım hazırlanamadı, kısa özetler cihaz sesiyle okunacak:', e);
+      return { plan, source: 'ai' };
+    }
+  }
+
+  const { plan, source } = await planStops(profile);
+  try {
+    return { plan: await prepareNarration(plan, profile), source };
+  } catch (e) {
+    console.warn('Seslendirilmiş anlatım hazırlanamadı, cihaz sesi kullanılacak:', e);
+    return { plan, source };
+  }
+}
 
 /**
  * Rotayı yapay zekâya (Convex → OpenRouter) hazırlatır. Sunucuya ulaşılamazsa,
  * anahtar tanımlı değilse ya da cevap eksikse yerel planlayıcıya düşer; kullanıcı
  * her durumda seçtiği gün sayısı kadar rota görür.
  */
-export async function planTrip(profile: Profile): Promise<{ plan: DayPlan[]; source: 'ai' | 'local' }> {
+async function planStops(profile: Profile): Promise<{ plan: DayPlan[]; source: 'ai' | 'local' }> {
   const area = findArea(profile.stayArea);
+  // Haritadan işaretlenen tam nokta; yoksa semtin merkezi.
+  const start = profile.stay ?? area;
   try {
-    const token = await auth?.currentUser?.getIdToken();
-    if (!CONVEX_URL || !token) throw new Error('Convex adresi ya da oturum yok');
-    const client = new ConvexHttpClient(CONVEX_URL);
-    client.setAuth(token);
+    const client = await convexClient();
     const res = await client.action(api.routes.generate, {
       lang: profile.lang,
       days: profile.days,
       interests: profile.interests,
       areaId: area.id,
+      start: { lat: start.lat, lng: start.lng },
     });
     const byId = new Map(POIS.map((p) => [p.id, p]));
     const plan = res.days.map((d, i) => ({
@@ -34,12 +66,12 @@ export async function planTrip(profile: Profile): Promise<{ plan: DayPlan[]; sou
       summary: d.summary || undefined,
       stops: scheduleDay(
         d.stopIds.map((id) => byId.get(id)).filter((p): p is Poi => !!p),
-        area,
+        start,
       ),
     }));
     return { plan, source: 'ai' };
   } catch (e) {
     console.warn('Yapay zekâ rotası alınamadı, yerel planlayıcı kullanılıyor:', e);
-    return { plan: await planner.plan(profile, POIS, area), source: 'local' };
+    return { plan: await planner.plan(profile, POIS, start), source: 'local' };
   }
 }

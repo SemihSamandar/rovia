@@ -1,5 +1,4 @@
 import * as Location from 'expo-location';
-import * as Speech from 'expo-speech';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -19,11 +18,12 @@ import {
   type ButtonEvent,
   type CompassEvent,
 } from '../lib/compass';
-import { storyFor } from '../data/narration';
+import { nextStopLine, storyFor } from '../data/narration';
 import { bearing, destination, distance, formatDistance } from '../lib/geo';
 import { NAV_CAMERA, nextManeuver, stepIndices, TURN_GLYPH } from '../lib/navigation';
 import type { LatLng } from '../lib/types';
 import { contentLang, contentSpeech } from '../i18n/langs';
+import { isNarrating, narrate, stopNarration } from '../lib/narrator';
 import { useApp } from '../state/AppState';
 
 /**
@@ -106,9 +106,10 @@ export default function WalkScreen() {
     if (compass.connected) compass.sendStory(false).catch(() => undefined);
   }, []);
   const next = useCallback(() => {
-    Speech.stop();
+    stopNarration();
+    storyEnded();
     setIndex((i) => i + 1);
-  }, []);
+  }, [storyEnded]);
 
   const onButton = useCallback(
     (e: ButtonEvent) => {
@@ -282,11 +283,13 @@ export default function WalkScreen() {
         }
       });
     }
+    // Duraklar arasını yürüyerek bekletme: durağa DEMO_START_M'den uzaksan oraya atla.
+    along = Math.max(along, total - DEMO_START_M);
     let waited = 0;
     const id = setInterval(() => {
       if (along >= total) {
         // Varıldı: anlatım sürüyorsa bekle, bittikten 3 sn sonra sıradaki durak.
-        Speech.isSpeakingAsync().then((speaking) => {
+        isNarrating().then((speaking) => {
           waited = speaking ? 0 : waited + 1;
           if (waited === 3) next();
         });
@@ -307,6 +310,8 @@ export default function WalkScreen() {
 
   const toggleDemo = () => {
     if (demo) {
+      // Demo durunca süren anlatım ya da duyuru da sussun.
+      stopNarration();
       setDemo(false);
       return;
     }
@@ -353,30 +358,52 @@ export default function WalkScreen() {
   // Hikâye tetikleme (geofence)
   useEffect(() => {
     if (!target || dist === null || paused) return;
-    if (dist <= target.storyRadius && !toldStory.current.has(target.id)) {
+    if (dist <= STORY_RADIUS_M && !toldStory.current.has(target.id)) {
       toldStory.current.add(target.id);
       if (compass.connected) compass.vibrate(Haptic.Arrived).catch(() => undefined);
       // Mevsimlik, samimi anlatım; yapının sağda mı solda mı kaldığı yürüme yönüne göre.
+      // Rota hazırlanırken indirilen ses (OpenRouter ses modeli) varsa o çalar; yoksa cihaz sesi.
       const text = storyFor(target, lang, { from: latest.current.pos, walkHeading: latest.current.heading });
-      logCompass('info', `varış: ${target.name[lang]}, anlatım başladı`);
+      // Şölen haritası: anlatım boyunca kartın kamerası durağın etrafında döner.
       if (compass.connected) compass.sendStory(true).catch(() => undefined);
-      Speech.speak(text, {
+      narrate({
+        audio: stops[index]?.audio,
+        text,
         language: contentSpeech(profile.lang),
         onDone: () => {
           logCompass('info', `anlatım bitti: ${target.name[lang]}`);
           storyEnded();
         },
-        onStopped: storyEnded,
-        onError: storyEnded,
-      });
+      }).then((kind) =>
+        logCompass('info', `varış: ${target.name[lang]}, anlatım başladı (${kind === 'audio' ? 'kayıtlı ses' : 'cihaz sesi'})`),
+      );
     }
-  }, [dist, target, lang, paused, profile.lang, storyEnded]);
+  }, [dist, target, lang, paused, profile.lang, stops, index, storyEnded]);
+
+  // Sıradaki durağa geçince kısa duyuru: "Sıradaki durağımız …" (ilk durakta değil).
+  const announced = useRef(0);
+  useEffect(() => {
+    if (index === 0 || !target || paused || announced.current === index) return;
+    announced.current = index;
+    const here = latest.current.pos;
+    const d = here ? distance(here, target) : null;
+    // Zaten durağın yanındaysan hikâye hemen başlayacak; duyuru onu kesmesin.
+    if (d !== null && d <= STORY_RADIUS_M) return;
+    // Süre plandaki yürüme süresi (rota ekranında görünenle aynı).
+    const text = nextStopLine(target, lang, { last: index === stops.length - 1, walkMin: stops[index]?.walkMin });
+    narrate({ text, language: contentSpeech(profile.lang) }).then(() =>
+      logCompass('info', `sıradaki durak duyuruldu: ${target.name[lang]}`),
+    );
+  }, [index, target, paused, lang, profile.lang, stops]);
 
   useEffect(() => {
-    if (paused) Speech.stop();
-  }, [paused]);
+    if (paused) {
+      stopNarration();
+      storyEnded();
+    }
+  }, [paused, storyEnded]);
 
-  useEffect(() => () => void Speech.stop(), []);
+  useEffect(() => () => stopNarration(), []);
 
   const connect = async () => {
     try {
@@ -397,7 +424,7 @@ export default function WalkScreen() {
     );
   }
 
-  const arrived = dist !== null && dist <= target.storyRadius;
+  const arrived = dist !== null && dist <= STORY_RADIUS_M;
 
   return (
     <Screen>
@@ -479,8 +506,7 @@ export default function WalkScreen() {
         {t.next} · {index + 1}/{stops.length}
       </Muted>
       <Text style={styles.big}>
-        {target.sofra ? '🍲 ' : ''}
-        {target.name[lang]}
+        {target.sofra ? t.sponsoredFood : target.name[lang]}
       </Text>
       <Text style={styles.dist}>{arrived ? t.arrived : dist !== null ? formatDistance(dist) : '…'}</Text>
       {compassState === 'on' && <Muted>{t.pocketHint}</Muted>}
@@ -532,8 +558,10 @@ const MAP_LABEL: Record<'title' | 'normal' | 'solen', Record<'tr' | 'en', string
 };
 /** Demo yürüyüş hızı (m/sn); gerçek yürüyüş ~1,4. Demo biraz hızlı ki bekletmesin. */
 const DEMO_SPEED = 2.5;
-/** Demo, durağa bundan uzaksan durağın bu kadar uzağından başlar (metre). */
+/** Demo, her durağa bundan uzaksan (ilk durak dahil) durağın bu kadar uzağından başlar (metre). */
 const DEMO_START_M = 300;
+/** Her durakta anlatım bu mesafeye girince başlar (durak verisindeki storyRadius yerine, tek sabit). */
+const STORY_RADIUS_M = 50;
 
 /**
  * Rotanın geride kalan kısmını at: konuma en yakın köşeden sonrasını al, başa konumu koy.

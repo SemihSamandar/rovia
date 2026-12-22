@@ -12,7 +12,10 @@ export interface Profile {
   lang: Lang;
   arrival: string; // YYYY-MM-DD
   days: number;
+  /** Kalınan yere en yakın semt (data/areas.ts kimliği). */
   stayArea: string;
+  /** Haritadan işaretlenen tam konum; her günün başlangıcı. Yoksa semt merkezi kullanılır. */
+  stay?: LatLng;
   interests: Interest[];
 }
 
@@ -43,6 +46,8 @@ export interface RouteStop {
   poi: Poi;
   arriveAt: number; // minutes from midnight
   walkMin: number; // from previous stop
+  /** Rota hazırlanırken indirilen seslendirilmiş anlatım (narration klasöründeki dosya adı). */
+  audio?: string;
 }
 
 export interface DayPlan {

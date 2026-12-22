@@ -21,7 +21,7 @@ const DAY_END = 19 * 60;
 const STOPS_PER_DAY = 5;
 
 function score(poi: Poi, interests: Interest[]): number {
-  let s = interests.includes(poi.category) ? 3 : 1;
+  let s = interests.includes(poi.category) ? 8 : 1; // seçilen kategoriler açık ara önde
   if (poi.sofra && interests.includes('food')) s += 2; // küçük esnaf kazanır
   return s;
 }

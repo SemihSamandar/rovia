@@ -553,14 +553,14 @@ const styles = StyleSheet.create({
   bandRowStart: { borderTopLeftRadius: 18, borderBottomLeftRadius: 18 },
   bandRowEnd: { borderTopRightRadius: 18, borderBottomRightRadius: 18 },
   dayBtn: { width: 36, height: 36, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
-  dayBtnSelected: { backgroundColor: colors.accent },
+  dayBtnSelected: { backgroundColor: colors.brand },
   today: { borderWidth: 1.5, borderColor: colors.ink },
   dayText: { fontSize: 15, color: colors.ink, fontVariant: ['tabular-nums'] },
   dayTextDisabled: { color: colors.line },
   dayTextInRange: { color: colors.accent, fontWeight: '600' },
-  dayTextSelected: { color: '#fff', fontWeight: '700' },
+  dayTextSelected: { color: colors.ink, fontWeight: '700' },
 
   dots: { flexDirection: 'row', justifyContent: 'center', gap: 6 },
   dot: { width: 22, height: 4, borderRadius: 2, backgroundColor: colors.line },
-  dotOn: { backgroundColor: colors.accent },
+  dotOn: { backgroundColor: colors.brand },
 });

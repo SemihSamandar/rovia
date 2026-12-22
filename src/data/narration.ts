@@ -127,17 +127,32 @@ const NARRATION: Record<string, Narration> = {
 export function storyFor(
   poi: Poi,
   lang: ContentLang,
-  opts: { date?: Date; from?: LatLng | null; walkHeading?: number | null } = {},
+  opts: { date?: Date; season?: Season; from?: LatLng | null; walkHeading?: number | null } = {},
 ): string {
   const n = NARRATION[poi.id];
   if (lang !== 'tr' || !n) return poi.story[lang];
-  const season = seasonOf(opts.date ?? new Date());
+  const season = opts.season ?? seasonOf(opts.date ?? new Date());
   const side =
     opts.from && opts.walkHeading != null ? sideOf(opts.walkHeading, opts.from, poi) : 'karşınızda';
   const body = n.anlatim
     .replace('{Yon}', side.charAt(0).toLocaleUpperCase('tr') + side.slice(1))
     .replace('{yon}', side);
   return [n.giris[season], body, n.ipucu[season]].join(' ');
+}
+
+/**
+ * Durak değişince okunan kısa duyuru: "Şimdi yaklaşık 17 dakikalık bir yürüyüşümüz var.
+ * Sıradaki durağımız Yeni Cami." Süre plandaki yürüme süresi (bilinmiyorsa söylenmez).
+ */
+export function nextStopLine(poi: Poi, lang: ContentLang, opts: { last: boolean; walkMin?: number }): string {
+  const name = poi.name[lang];
+  const min = opts.walkMin && opts.walkMin > 0 ? Math.round(opts.walkMin) : null;
+  if (lang === 'tr') {
+    const walk = min ? `Şimdi yaklaşık ${min} dakikalık bir yürüyüşümüz var. ` : '';
+    return `${walk}${opts.last ? 'Son durağımız' : 'Sıradaki durağımız'} ${name}.`;
+  }
+  const walk = min ? `Now we have about a ${min}-minute walk. ` : '';
+  return `${walk}${opts.last ? 'Our last stop is' : 'Our next stop is'} ${name}.`;
 }
 
 export function hasNarration(poiId: string): boolean {

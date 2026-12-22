@@ -49,8 +49,73 @@ private func relative(_ deg: Double) -> Double {
   return r
 }
 
+/// MKLocalSearchCompleter sarmalayıcısı: her yeni sorguda bekleyen eski cevabı boş listeyle kapatır.
+/// Tüm çağrılar ve delegate geri dönüşleri ana iş parçacığındadır.
+final class PlaceCompleter: NSObject, MKLocalSearchCompleterDelegate {
+  private let completer = MKLocalSearchCompleter()
+  private var pending: ((Result<[MKLocalSearchCompletion], Error>) -> Void)?
+  private var results: [MKLocalSearchCompletion] = []
+  /// JS'e gönderilen öneriler, kimlikleriyle. Completer aynı sorgu için listeyi birkaç kez
+  /// güncelleyebilir; ekranda duran öneri yine de çözülebilsin diye ayrıca saklanır.
+  private var issued: [String: MKLocalSearchCompletion] = [:]
+  private var issuedOrder: [String] = []
+  private var nextId = 0
+
+  override init() {
+    super.init()
+    completer.delegate = self
+    completer.resultTypes = [.address, .pointOfInterest]
+  }
+
+  func suggest(_ query: String, region: MKCoordinateRegion, done: @escaping (Result<[MKLocalSearchCompletion], Error>) -> Void) {
+    pending?(.success([]))
+    pending = nil
+    // Aynı sorgu için delegate yeniden çağrılmaz: eldeki sonucu döndür.
+    if query == completer.queryFragment && !completer.isSearching {
+      done(.success(results))
+      return
+    }
+    pending = done
+    completer.region = region
+    completer.queryFragment = query
+  }
+
+  /// Önerilere kimlik verir ve saklar; en eski kayıtlar 300'ü aşınca atılır.
+  func issue(_ list: [MKLocalSearchCompletion]) -> [String] {
+    let ids = list.map { c -> String in
+      nextId += 1
+      let id = String(nextId)
+      issued[id] = c
+      issuedOrder.append(id)
+      return id
+    }
+    if issuedOrder.count > 300 {
+      for old in issuedOrder.prefix(issuedOrder.count - 300) { issued[old] = nil }
+      issuedOrder.removeFirst(issuedOrder.count - 300)
+    }
+    return ids
+  }
+
+  func completion(for id: String) -> MKLocalSearchCompletion? { issued[id] }
+
+  func completerDidUpdateResults(_ c: MKLocalSearchCompleter) {
+    results = c.results
+    pending?(.success(results))
+    pending = nil
+  }
+
+  func completer(_ c: MKLocalSearchCompleter, didFailWithError error: Error) {
+    results = []
+    pending?(.success([]))
+    pending = nil
+  }
+}
+
 /// Duraklar arasında Apple'ın yürüme rotasını hesaplar (internet gerekir).
 public class RoviaDirectionsModule: Module {
+  /// Yalnızca ana iş parçacığında kullanılır (MKLocalSearchCompleter gereği).
+  private lazy var completer = PlaceCompleter()
+
   public func definition() -> ModuleDefinition {
     Name("RoviaDirections")
 
@@ -144,6 +209,67 @@ public class RoviaDirectionsModule: Module {
     /// Ardışık noktalar arasındaki yürüme rotalarını tek bir çizgide birleştirir; manevraları
     /// (Apple'ın cihaz dilindeki talimatı ve manevra noktası) da döndürür.
     /// Bir bacak bulunamazsa o bacak düz çizgi olarak eklenir; hiçbiri bulunamazsa hata verir.
+    /// Yazarken yer önerileri (Apple Haritalar'daki otomatik tamamlama): otel, sokak, semt.
+    /// Sonuçlarda koordinat yoktur; seçilen öneri `resolvePlace` ile konuma çevrilir.
+    AsyncFunction("suggestPlaces") { (query: String, center: Coordinate, radius: Double, promise: Promise) in
+      self.completer.suggest(
+        query,
+        region: MKCoordinateRegion(
+          center: CLLocationCoordinate2D(latitude: center.latitude, longitude: center.longitude),
+          latitudinalMeters: radius * 2,
+          longitudinalMeters: radius * 2
+        )
+      ) { result in
+        switch result {
+        case .success(let list):
+          let top = Array(list.prefix(15))
+          let ids = self.completer.issue(top)
+          promise.resolve(zip(ids, top).map { id, c in
+            ["id": id, "name": c.title, "detail": c.subtitle]
+          })
+        case .failure(let error):
+          promise.reject("SuggestFailed", error.localizedDescription)
+        }
+      }
+    }.runOnQueue(.main)
+
+    /// `suggestPlaces` önerisini konuma çevirir; bulunamazsa null.
+    AsyncFunction("resolvePlace") { (id: String) async throws -> [String: Any]? in
+      guard let completion = await MainActor.run(body: { self.completer.completion(for: id) }) else { return nil }
+      let response = try await MKLocalSearch(request: MKLocalSearch.Request(completion: completion)).start()
+      guard let item = response.mapItems.first else { return nil }
+      let p = item.placemark
+      return [
+        "name": item.name ?? completion.title,
+        "detail": completion.subtitle,
+        "latitude": p.coordinate.latitude,
+        "longitude": p.coordinate.longitude,
+      ]
+    }
+
+    /// Bir yeri adıyla, merkez çevresinde arar (Apple Haritalar); en iyi beş sonucu koordinatlarıyla
+    /// döndürür. Yapay zekânın önerdiği mekânların gerçek konumunu doğrulamak için.
+    AsyncFunction("searchPlaces") { (query: String, center: Coordinate, radius: Double) async throws -> [[String: Any]] in
+      let request = MKLocalSearch.Request()
+      request.naturalLanguageQuery = query
+      request.resultTypes = [.pointOfInterest, .address]
+      request.region = MKCoordinateRegion(
+        center: CLLocationCoordinate2D(latitude: center.latitude, longitude: center.longitude),
+        latitudinalMeters: radius * 2,
+        longitudinalMeters: radius * 2
+      )
+      guard let response = try? await MKLocalSearch(request: request).start() else { return [] }
+      return response.mapItems.prefix(5).map { item in
+        let p = item.placemark
+        return [
+          "name": item.name ?? query,
+          "detail": p.title ?? "",
+          "latitude": p.coordinate.latitude,
+          "longitude": p.coordinate.longitude,
+        ]
+      }
+    }
+
     AsyncFunction("walkingRoute") { (points: [Coordinate]) async throws -> [String: Any] in
       guard points.count >= 2 else { return ["line": [], "steps": []] }
 

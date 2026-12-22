@@ -51,7 +51,7 @@ const SCHEMA = {
         properties: {
           title: { type: 'string', description: 'Short day title, max 5 words' },
           summary: { type: 'string', description: 'One sentence about the day' },
-          stopIds: { type: 'array', items: { type: 'string' }, description: 'Place ids in visiting order' },
+          stopIds: { type: 'array', items: { type: 'string' }, description: 'Exactly 5 place ids in visiting order' },
         },
       },
     },
@@ -61,7 +61,14 @@ const SCHEMA = {
 const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
 export const generate = action({
-  args: { lang, days: v.number(), interests: v.array(interest), areaId: v.string() },
+  args: {
+    lang,
+    days: v.number(),
+    interests: v.array(interest),
+    areaId: v.string(),
+    /** Haritadan seçilen kalış noktası; yoksa semt merkezi. */
+    start: v.optional(v.object({ lat: v.number(), lng: v.number() })),
+  },
   returns: v.object({ model: v.string(), days: v.array(dayResult) }),
   handler: async (ctx, args) => {
     // Yalnız giriş yapmış kullanıcılar; anahtarın başkalarınca harcanmasını önler.
@@ -80,28 +87,29 @@ export const generate = action({
       lng: p.lng,
       open: `${hhmm(p.opens)}-${hhmm(p.closes)}`,
       visitMin: p.visitMin,
+      ...(args.interests.includes(p.category) ? { matchesInterest: true } : {}),
       ...(p.sofra ? { foodStop: true } : {}),
       ...(p.bookable ? { ticketed: true } : {}),
     }));
 
     const system = [
       'You plan walking routes in Istanbul. Use ONLY place ids from the given list.',
-      `Return exactly ${dayCount} day(s), in order. Each day has 3 to 6 stops.`,
+      `Return exactly ${dayCount} day(s), in order. Each day has exactly 5 stops (never fewer, unless the list runs out of usable places).`,
       'Never use the same place twice in the whole trip.',
       'Every day starts at 09:00 from the start point and should end by 19:00; walking speed is about 4.5 km/h.',
       'Each stop must be open when the traveler arrives and stay open for its visitMin.',
       'Keep each day geographically compact to minimize walking; order stops along a sensible path.',
-      'The traveler chose the interests list; each place has a category. Interest places come first:',
-      '- In every day, at least half of the non-food stops must have a category in interests, as long as unused such places remain.',
-      '- Use as many interest places as the trip allows before adding other categories; add other places only to fill gaps along the path.',
+      `The traveler chose these interests: ${args.interests.join(', ') || 'none'}. Places with matchesInterest: true are in those categories.`,
+      '- Pick stops with matchesInterest: true. Use a place without it only when no unused matching place fits the day.',
+      '- Spread the chosen interests across each day instead of using only one category.',
       '- Give each day a title that reflects the interests it covers.',
-      'Include at most one foodStop per day, ideally around 12:00-14:00; foodStops do not count as interest stops unless food is an interest.',
+      'At most one foodStop per day, ideally around 12:00-14:00.',
       `Write title and summary in ${LANG_NAMES[args.lang]}.`,
     ].join('\n');
     const user = JSON.stringify({
       days: dayCount,
       interests: args.interests,
-      start: { name: area.name, lat: area.lat, lng: area.lng },
+      start: { name: `near ${area.name}`, lat: args.start?.lat ?? area.lat, lng: args.start?.lng ?? area.lng },
       places,
     });
 
@@ -157,7 +165,7 @@ export const generate = action({
           used.add(id);
           return true;
         })
-        .slice(0, 6),
+        .slice(0, 5),
     }));
     if (days.length !== dayCount || days.some((d) => d.stopIds.length === 0)) {
       console.error('OpenRouter: eksik plan', JSON.stringify(days).slice(0, 500));

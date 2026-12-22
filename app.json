@@ -56,6 +56,12 @@
         {
           "locationWhenInUsePermission": "ROVIA rotanızı ve yakındaki yapıları göstermek için konumunuzu kullanır."
         }
+      ],
+      [
+        "expo-audio",
+        {
+          "enableBackgroundPlayback": true
+        }
       ]
     ],
     "scheme": "rovia",

@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { ART_GRID, ArtTile } from '../../components/ArtTile';
-import { CATEGORY_ART } from '../../components/categoryArt';
+import { CATEGORY_IMAGES } from '../../components/categoryImages';
 import { StepScreen, TRIP_STEPS } from '../../components/StepScreen';
 import { INTEREST_LABELS } from '../../i18n/strings';
 import type { Interest } from '../../lib/types';
@@ -12,8 +12,7 @@ const ALL: Interest[] = ['history', 'architecture', 'museum', 'food', 'market', 
 
 /**
  * Adım 2 — İlgi alanları; ardından kalınan semt seçilir.
- * Airbnb Deneyimler'deki gibi yalnızca renkli izometrik çizim ve ad; seçim tik yerine çerçeveyle gösterilir.
- * Çizimler belirli bir yeri değil, kategorinin genel simgesini gösterir.
+ * Her kartta kategorinin minyatür görseli ve adı; seçim tik yerine çerçeveyle gösterilir.
  */
 export default function TripInterestsStep() {
   const { t, profile, setProfile } = useApp();
@@ -31,7 +30,6 @@ export default function TripInterestsStep() {
       step={2}
       total={TRIP_STEPS}
       title={t.interestsTitle}
-      hint={t.interestsHint}
       nextDisabled={interests.length === 0}
       onNext={submit}
     >
@@ -40,7 +38,7 @@ export default function TripInterestsStep() {
           <ArtTile
             key={id}
             role="checkbox"
-            art={CATEGORY_ART[id]}
+            image={CATEGORY_IMAGES[id]}
             label={INTEREST_LABELS[profile.lang][id]}
             active={interests.includes(id)}
             onPress={() => toggle(id)}
