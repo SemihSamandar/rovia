@@ -1,3 +1,5 @@
 .pio/
 logs/
 .venv-ble/
+__pycache__/
+tools/detay/models.json

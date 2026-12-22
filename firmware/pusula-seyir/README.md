@@ -15,6 +15,16 @@ Kart, Tarihi Yarımada'nın 3B haritasını kendi flash belleğinde taşır ve �
 
 - **Seyir** (`3`): Seyir.html'in takip kamerası. 13 m yukarıdan, 18 m arkadan bakar. Kamera ile yürüyen arasındaki binalar alçalır, böylece rota görünür kalır.
 - **Yürüyüş / detay / genel** (`0`/`1`/`2`): Yukarıdan eğik 3B harita.
+- **Şölen** (`4`): zemin düz ve renkli; sıradan binalar yükselmez, renkli çatı parselleri olarak çizilir, güzergâh geniş mavi şerit olarak net okunur. Yalnız altı durak 3B ve özenle modellenmiştir; Galata Köprüsü'nde balıkçılar, Haliç'te vapurlar var. Durakta anlatım boyunca kamera yapının etrafında döner. Uygulamada "Harita seçimi" ekranından seçilir.
+
+![Normal harita ve Şölen haritası](ekran/solen-karsilastirma.png)
+
+Şölen haritasının verisi `tools/detay/` ile üretilir (Seyir demo sayfasının modelleri ve OSM verisi):
+
+```bash
+node tools/detay/export.js > tools/detay/models.json   # durak modelleri
+python3 tools/detay/build.py                            # data/istanbul-detay.bin ve src/detay.h
+```
 
 ## Yükleme
 

@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { STRINGS } from '../i18n/strings';
+import type { MapLight, MapStyle } from '../lib/compass';
 import type { DayPlan, Lang, Profile } from '../lib/types';
 
 const KEY = 'rovia/state/v1';
@@ -14,6 +15,10 @@ interface Persisted {
    * açıldığında aynı oturum için tekrar sorulmaz.
    */
   langConfirmedFor: string | null;
+  /** Pusula kartında çizilecek harita (harita seçim ekranı). */
+  mapStyle: MapStyle;
+  /** Kart haritasının ışığı: saate göre, gündüz ya da gece. */
+  mapLight: MapLight;
 }
 
 const defaultProfile: Profile = {
@@ -35,6 +40,8 @@ interface Ctx extends Persisted {
   resetLangConfirm: () => void;
   setProfile: (p: Profile) => void;
   setPlan: (p: DayPlan[]) => void;
+  setMapStyle: (m: MapStyle) => void;
+  setMapLight: (l: MapLight) => void;
   approveDay: (day: number) => void;
 }
 
@@ -42,7 +49,13 @@ const AppContext = createContext<Ctx | null>(null);
 
 export function AppStateProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
-  const [state, setState] = useState<Persisted>({ profile: defaultProfile, plan: [], langConfirmedFor: null });
+  const [state, setState] = useState<Persisted>({
+    profile: defaultProfile,
+    plan: [],
+    langConfirmedFor: null,
+    mapStyle: 'normal',
+    mapLight: 'auto',
+  });
 
   useEffect(() => {
     AsyncStorage.getItem(KEY)
@@ -53,6 +66,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
           profile: { ...s.profile, ...saved.profile },
           plan: saved.plan ?? [],
           langConfirmedFor: saved.langConfirmedFor ?? null,
+          mapStyle: saved.mapStyle === 'solen' ? 'solen' : 'normal',
+          mapLight: saved.mapLight === 'day' || saved.mapLight === 'night' ? saved.mapLight : 'auto',
         }));
       })
       .catch(() => undefined)
@@ -73,6 +88,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       resetLangConfirm: () => setState((s) => ({ ...s, langConfirmedFor: null })),
       setProfile: (profile) => setState((s) => ({ ...s, profile })),
       setPlan: (plan) => setState((s) => ({ ...s, plan })),
+      setMapStyle: (mapStyle) => setState((s) => ({ ...s, mapStyle })),
+      setMapLight: (mapLight) => setState((s) => ({ ...s, mapLight })),
       approveDay: (day) =>
         setState((s) => ({ ...s, plan: s.plan.map((d) => (d.day === day ? { ...d, approved: true } : d)) })),
     }),

@@ -65,6 +65,7 @@ function RootStack() {
         <Stack.Screen name="plan" options={{ title: '' }} />
         <Stack.Screen name="walk" options={{ title: '' }} />
         <Stack.Screen name="sofra" options={{ title: '', presentation: 'modal' }} />
+        <Stack.Screen name="map-style" options={{ title: '', presentation: 'modal' }} />
       </Stack.Protected>
 
       <Stack.Screen name="oauth/chatgpt" options={{ headerShown: false, animation: 'none' }} />

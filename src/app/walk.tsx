@@ -11,6 +11,7 @@ import {
   compass,
   compassEvents,
   Haptic,
+  Theme,
   logCompass,
   onCompassEvent,
   ROUTE_MAX_POINTS,
@@ -35,7 +36,7 @@ import { useApp } from '../state/AppState';
  * Anlatımlar uygulamayla birlikte gelir; internet çekmese de çalışır.
  */
 export default function WalkScreen() {
-  const { t, plan, profile } = useApp();
+  const { t, plan, profile, mapStyle, mapLight } = useApp();
   const { day } = useLocalSearchParams<{ day: string }>();
   const stops = useMemo(() => plan.find((d) => String(d.day) === day)?.stops ?? [], [plan, day]);
   const lang = contentLang(profile.lang);
@@ -52,8 +53,6 @@ export default function WalkScreen() {
   }, [demo]);
   const [paused, setPaused] = useState(false);
   const [compassState, setCompassState] = useState<'off' | 'on' | 'missing'>('off');
-  // Kartın harita görünümü: Seyir (takip kamerası) ya da yukarıdan yürüyüş.
-  const [cardView, setCardView] = useState<CardView>(CardView.Seyir);
   // Telefon–pusula olay günlüğü (demo sırasında izlemek için).
   const [showLog, setShowLog] = useState(false);
   const [events, setEvents] = useState<CompassEvent[]>(() => compassEvents());
@@ -101,10 +100,15 @@ export default function WalkScreen() {
     heading: 0,
   });
 
+  // Anlatım bitti ya da kesildi: kart (Şölen haritası) takip kamerasına dönsün.
+  const storyEnded = useCallback(() => {
+    if (compass.connected) compass.sendStory(false).catch(() => undefined);
+  }, []);
   const next = useCallback(() => {
     stopNarration();
+    storyEnded();
     setIndex((i) => i + 1);
-  }, []);
+  }, [storyEnded]);
 
   // Elle "Geç": demoda yürüyüş sıradaki durağın DEMO_SKIP_M yakınından başlar.
   // Değer, bu atlamanın geçerli olduğu durağın sırası.
@@ -186,9 +190,19 @@ export default function WalkScreen() {
     );
   }, [pos, heading]);
 
+  // İki harita: mevcut 3B (Seyir takip kamerası) ya da düz, renkli "8-bit" harita.
+  const sentView = mapStyle === 'solen' ? CardView.Solen : CardView.Seyir;
   useEffect(() => {
-    if (compassState === 'on' && compass.connected) compass.sendView(cardView).catch(() => undefined);
-  }, [compassState, cardView]);
+    if (compassState === 'on' && compass.connected) compass.sendView(sentView).catch(() => undefined);
+  }, [compassState, sentView]);
+  // Işık: harita seçim ekranından gündüz ya da gece; "otomatik"te günün saatine göre.
+  const cardTheme = useCallback(
+    () => (mapLight === 'day' ? Theme.Day : mapLight === 'night' ? Theme.Night : themeForHour(new Date().getHours())),
+    [mapLight],
+  );
+  useEffect(() => {
+    if (compassState === 'on' && compass.connected) compass.sendTheme(cardTheme()).catch(() => undefined);
+  }, [compassState, cardTheme]);
 
   // Karta yön ve manevra
   const headingDeg = Math.round(heading);
@@ -352,10 +366,10 @@ export default function WalkScreen() {
         : null);
     if (!line) return;
     compass
-      .sendTheme(themeForHour(new Date().getHours()))
+      .sendTheme(cardTheme())
       .then(() => compass.sendRoute(routeForCard(line, ROUTE_MAX_POINTS), toMap(target)))
       .catch(() => undefined);
-  }, [compassState, cardLine, target, posKnown]);
+  }, [compassState, cardLine, target, posKnown, cardTheme]);
 
   useEffect(() => {
     if (compassState === 'on' && pos && compass.connected) compass.sendPose(toMap(pos)).catch(() => undefined);
@@ -370,16 +384,21 @@ export default function WalkScreen() {
       // Mevsimlik, samimi anlatım; yapının sağda mı solda mı kaldığı yürüme yönüne göre.
       // Rota hazırlanırken indirilen ses (OpenRouter ses modeli) varsa o çalar; yoksa cihaz sesi.
       const text = storyFor(target, lang, { from: latest.current.pos, walkHeading: latest.current.heading });
+      // Şölen haritası: anlatım boyunca kartın kamerası durağın etrafında döner.
+      if (compass.connected) compass.sendStory(true).catch(() => undefined);
       narrate({
         audio: stops[index]?.audio,
         text,
         language: contentSpeech(profile.lang),
-        onDone: () => logCompass('info', `anlatım bitti: ${target.name[lang]}`),
+        onDone: () => {
+          logCompass('info', `anlatım bitti: ${target.name[lang]}`);
+          storyEnded();
+        },
       }).then((kind) =>
         logCompass('info', `varış: ${target.name[lang]}, anlatım başladı (${kind === 'audio' ? 'kayıtlı ses' : 'cihaz sesi'})`),
       );
     }
-  }, [dist, target, lang, paused, profile.lang, stops, index]);
+  }, [dist, target, lang, paused, profile.lang, stops, index, storyEnded]);
 
   // Sıradaki durağa geçince kısa duyuru: "Sıradaki durağımız …" (ilk durakta değil).
   const announced = useRef(0);
@@ -398,8 +417,11 @@ export default function WalkScreen() {
   }, [index, target, paused, lang, profile.lang, stops]);
 
   useEffect(() => {
-    if (paused) stopNarration();
-  }, [paused]);
+    if (paused) {
+      stopNarration();
+      storyEnded();
+    }
+  }, [paused, storyEnded]);
 
   useEffect(() => () => stopNarration(), []);
 
@@ -441,19 +463,12 @@ export default function WalkScreen() {
         </View>
       </View>
       {compassState === 'missing' && <Muted>{t.compassMissing}</Muted>}
-      {compassState === 'on' && (
-        <View style={styles.row}>
-          {VIEW_CHOICES.map((v) => (
-            <View key={v.view} style={{ flex: 1 }}>
-              <Button
-                label={v.label[lang]}
-                onPress={() => setCardView(v.view)}
-                variant={cardView === v.view ? 'primary' : 'ghost'}
-              />
-            </View>
-          ))}
-        </View>
-      )}
+      <Button
+        label={`${MAP_LABEL.title[lang]}: ${MAP_LABEL[mapStyle][lang]} · ${LIGHT_LABEL[mapLight][lang]}`}
+        onPress={() => router.push('/map-style')}
+        variant="ghost"
+        arrow
+      />
       {error && <Text style={{ color: colors.accent }}>{error}</Text>}
 
       {maneuver && (
@@ -537,11 +552,17 @@ export default function WalkScreen() {
 }
 
 const ROUTE_COLOR = '#1A73E8';
-/** Kart görünümü seçenekleri (Pusula–Seyir firmware'i). */
-const VIEW_CHOICES: { view: CardView; label: Record<'tr' | 'en', string> }[] = [
-  { view: CardView.Seyir, label: { tr: 'Seyir', en: 'Chase' } },
-  { view: CardView.Walk, label: { tr: 'Yürüyüş', en: 'Top view' } },
-];
+/** Harita seçim düğmesinin etiketi (seçim ekranı: map-style). */
+const MAP_LABEL: Record<'title' | 'normal' | 'solen', Record<'tr' | 'en', string>> = {
+  title: { tr: 'Kart haritası', en: 'Card map' },
+  normal: { tr: '3B', en: '3D' },
+  solen: { tr: '8-bit', en: '8-bit' },
+};
+const LIGHT_LABEL: Record<'auto' | 'day' | 'night', Record<'tr' | 'en', string>> = {
+  auto: { tr: 'Otomatik', en: 'Auto' },
+  day: { tr: 'Gündüz', en: 'Day' },
+  night: { tr: 'Gece', en: 'Night' },
+};
 /** Demo yürüyüş hızı (m/sn); gerçek yürüyüş ~1,4. Demo biraz hızlı ki bekletmesin. */
 const DEMO_SPEED = 2.5;
 /** Demo, her durağa bundan uzaksan (ilk durak dahil) durağın bu kadar uzağından başlar (metre). */

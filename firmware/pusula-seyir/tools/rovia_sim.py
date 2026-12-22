@@ -21,7 +21,7 @@ SERVICE = "7a1e0001-5f3c-4b8e-9d2a-0c0f0a0b0001"
 NAV = "7a1e0002-5f3c-4b8e-9d2a-0c0f0a0b0001"
 BUTTON = "7a1e0003-5f3c-4b8e-9d2a-0c0f0a0b0001"
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-VIEWS = {"yuruyus": 0, "detay": 1, "genel": 2, "seyir": 3}
+VIEWS = {"yuruyus": 0, "detay": 1, "genel": 2, "seyir": 3, "solen": 4}
 # Rovia harita düzlemi (src/lib/cardMap.ts)
 LAT0, LNG0, M = 41.011, 28.9675, 111320.0
 KX = M * math.cos(math.radians(LAT0))
@@ -105,8 +105,15 @@ class Sim:
         st = self.story[i]
         text = " ".join([st["giris"][self.mevsim], st["anlatim"], st["ipucu"][self.mevsim]])
         self.note("ses", f"[{st['ad']}] {text[:80]}…")
+        await self.w(bytes([0x15, 1]), "Story başladı")   # Şölen haritası: kamera durağın etrafında döner
+        try:
+            await self.speak(text)
+        finally:
+            await self.w(bytes([0x15, 0]), "Story bitti")
+
+    async def speak(self, text):
         if self.a.sessiz:
-            await asyncio.sleep(2); return
+            await asyncio.sleep(8); return
         proc = await asyncio.create_subprocess_exec("say", "-v", "Yelda", "-r", "185", text)
         waiter = asyncio.create_task(self.skip.wait())
         done, _ = await asyncio.wait({asyncio.create_task(proc.wait()), waiter}, return_when=asyncio.FIRST_COMPLETED)
