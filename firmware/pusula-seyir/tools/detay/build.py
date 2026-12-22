@@ -210,18 +210,34 @@ def prism(n, ring, z0, z1, col, top=None):
     flat(n, ring, z1, top or col[0], grid=0)
 
 
+def inside(x, y, p):
+    c = False
+    for i in range(len(p)):
+        a, b = p[i], p[i - 1]
+        if (a[1] > y) != (b[1] > y) and x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]:
+            c = not c
+    return c
+
+
+def vivid(c, k=1.28):
+    """Colour with more saturation, same brightness."""
+    r, g, b = rgb(c) if isinstance(c, int) else c
+    m = max(r, g, b)
+    return tuple(max(0, min(255, round(m - (m - v) * k))) for v in (r, g, b))
+
+
 def disk(x, y, r, k, phase=0.0):
     return [(x + r * math.cos(phase + 2 * math.pi * i / k), y + r * math.sin(phase + 2 * math.pi * i / k)) for i in range(k)]
 
 
 # Pass numbers
-WATER, SHADOW, DECK, LAWN, PLOT, EDGE, ROAD, MAIN, TRAM, SOLID, DECAL, LM_SOLID, LM_DECAL = range(13)
-NAMES = ['water', 'shadow', 'deck', 'lawn', 'plot', 'edge', 'road', 'main road', 'tram', 'solid', 'decal', 'landmark', 'landmark decal']
+WATER, SHADOW, DECK, LAWN, PLOT, ROOF, EDGE, ROAD, MAIN, TRAM, SOLID, DECAL, LM_SOLID, LM_DECAL = range(14)
+NAMES = ['water', 'shadow', 'deck', 'lawn', 'plot', 'roof', 'edge', 'road', 'main road', 'tram', 'solid', 'decal', 'landmark', 'landmark decal']
 
 # ---- ground, in the colours of the plain map ----
-flat(WATER, pairs(D['water']), 0.05, 0x89cde2)
+flat(WATER, pairs(D['water']), 0.05, 0x5fbfe6)
 for g in D['greens']:
-    flat(LAWN, pairs(g), 0.15, 0xc2dda9)
+    flat(LAWN, pairs(g), 0.15, 0xa9d98c)
 for w, kind, pts in D['roads']:
     p = pairs(pts)
     foot = any(k in kind for k in ('foot', 'pedestrian', 'steps', 'path', 'cycleway'))
@@ -241,8 +257,8 @@ for w, kind, pts in D['roads']:
             B = (b[0] + ux * ext, b[1] + uy * ext)
             flat(n, [(A[0] + nx, A[1] + ny), (B[0] + nx, B[1] + ny), (B[0] - nx, B[1] - ny), (A[0] - nx, A[1] - ny)], h, col)
         if not foot:
-            strip(EDGE, hw + 0.65, 0.25, 0xd7d2c8, hw * 0.4)
-        strip(MAIN if main else ROAD, hw, 0.35 if main else 0.30, 0xfff7dc if main else 0xfffdf9, hw * 0.4)
+            strip(EDGE, hw + 0.65, 0.30, 0xcbc3b4, hw * 0.4)
+        strip(MAIN if main else ROAD, hw, 0.40 if main else 0.35, 0xffe7a3 if main else 0xfffdf9, hw * 0.4)
 for t in D.get('tram', []):
     p = pairs(t)
     for a, b in zip(p, p[1:]):
@@ -251,15 +267,26 @@ for t in D.get('tram', []):
         if l < 0.05:
             continue
         nx, ny = -dy / l * 0.5, dx / l * 0.5
-        flat(TRAM, [(a[0] + nx, a[1] + ny), (b[0] + nx, b[1] + ny), (b[0] - nx, b[1] - ny), (a[0] - nx, a[1] - ny)], 0.40, 0xb8b9b6)
+        flat(TRAM, [(a[0] + nx, a[1] + ny), (b[0] + nx, b[1] + ny), (b[0] - nx, b[1] - ny), (a[0] - nx, a[1] - ny)], 0.45, 0x9aa0a8)
 
-# ---- ordinary buildings: flat plots, so nothing hides the route ----
+# ---- ordinary buildings: flat coloured plots, so nothing hides the route ----
+# Roof colours of the old city, kept light so the blue route stays the strongest thing on the map.
+ROOFS = [0xeba98f, 0xdf9279, 0xf0bd9c, 0xf3dfae, 0xaab8cc, 0xc5dab6, 0xecbdb6, 0xb5d6d8, 0xe6c58f, 0xd3b9dd]
 plots = 0
 for i, (h, name, pts, part) in enumerate(D['buildings']):
     p = pairs(pts)
     holy = part or any(k in name for k in ('Cami', 'Ayasofya', 'Kilise', 'Türbe'))
-    tone = (0xdcd4c8, 0xd6cfc4, 0xe0d7c9)[noise(i * 7 + 3) % 3]
-    flat(PLOT, p, 0.20, 0xe6cfb8 if holy else tone)
+    roof = 0x9db7d6 if holy else ROOFS[noise(i * 7 + 3) % len(ROOFS)]
+    # Darker rim, lighter roof inside: each plot reads as a building seen from above.
+    flat(PLOT, p, 0.20, mix(roof, 0x6b5a4c, 0.30))
+    cx = sum(q[0] for q in p) / len(p)
+    cy = sum(q[1] for q in p) / len(p)
+    r = max(math.hypot(q[0] - cx, q[1] - cy) for q in p)
+    k = max(0.6, 1 - 1.1 / max(r, 1.2))    # rim about a metre wide
+    if len(p) <= 14 and inside(cx, cy, p):
+        flat(ROOF, [(cx + (q[0] - cx) * k, cy + (q[1] - cy) * k) for q in p], 0.25, roof, grid=0)
+    else:
+        flat(ROOF, p, 0.25, mix(roof, 0x6b5a4c, 0.10), grid=0)
     plots += 1
 
 # ---- trees and lamps ----
@@ -273,8 +300,8 @@ for i, (x, y) in enumerate(D['trees']):
     k = 5
     ph = (i % 7) * 0.3
     rings = [(0.9, H - 1.9), (2.1, H - 0.3), (1.45, H + 1.1), (0.0, H + 1.9)]
-    cols = [0x4f9a6c, 0x69b57c, 0x98c780]
-    flat(PLOT, disk(x + 1.6, y + 0.8, 2.0, 6), 0.20, 0xa9c795)   # canopy shadow, over the lawn
+    cols = [0x3f9a5c, 0x57bb6c, 0x93d672]
+    flat(PLOT, disk(x + 1.6, y + 0.8, 2.0, 6), 0.20, 0x8cc474)   # canopy shadow, over the lawn
     for (r0, z0), (r1, z1), col in zip(rings, rings[1:], cols):
         lo, hi = disk(x, y, r0, k, ph), disk(x, y, r1, k, ph)
         for s in range(k):
@@ -309,7 +336,7 @@ lamps = 0
 fishers = 0
 for l in D['landmarks']:
     if l.get('deck'):
-        flat(DECK, pairs(l['deck']), 0.10, 0xcfd3d6)
+        flat(DECK, pairs(l['deck']), 0.10, 0xd9cfc0)
     for r in l.get('rail', []):
         a, b = (r[0], r[1]), (r[2], r[3])
         for s, e in ((a, b), (b, a)):   # both sides
@@ -359,8 +386,8 @@ for l in MODELS:
         elif not over_water:
             sh = [(q[0] + 0.30 * q[2], q[1] + 0.15 * q[2]) for q in pts]
             if abs(area(sh)) > 0.5:
-                flat(SHADOW, sh, 0.10, 0xcbccc6, grid=0)
-        facing(LM_DECAL if f['d'] else LM_SOLID, pts, nrm, f['c'])
+                flat(SHADOW, sh, 0.10, 0xc2c3bd, grid=0)
+        facing(LM_DECAL if f['d'] else LM_SOLID, pts, nrm, vivid(f['c']))
         lm_faces += 1
 
 # ---- tiles ----

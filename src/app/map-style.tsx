@@ -81,8 +81,8 @@ const CHOICES: {
     image: require('../../assets/map-solen.png'),
     name: { tr: 'Şölen haritası', en: 'Showcase map' },
     about: {
-      tr: 'Düz, sade zeminde net güzergâh; yalnız duraklar 3B ve özenle modellenmiş: Ayasofya, Yeni Cami, Galata Köprüsü’nde balıkçılar, Haliç’te vapurlar. Durakta kamera yapının etrafında döner.',
-      en: 'A clear route on flat, plain ground; only the stops rise in 3D, carefully modelled: Hagia Sophia, the New Mosque, anglers on Galata Bridge, ferries on the Golden Horn. At a stop the camera circles the building.',
+      tr: 'Düz, renkli zeminde net güzergâh; yalnız duraklar 3B ve özenle modellenmiş: Ayasofya, Yeni Cami, Galata Köprüsü’nde balıkçılar, Haliç’te vapurlar. Durakta kamera yapının etrafında döner.',
+      en: 'A clear route on flat, colourful ground; only the stops rise in 3D, carefully modelled: Hagia Sophia, the New Mosque, anglers on Galata Bridge, ferries on the Golden Horn. At a stop the camera circles the building.',
     },
   },
 ];
