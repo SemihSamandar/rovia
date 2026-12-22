@@ -23,6 +23,7 @@ extern "C" const unsigned char city_data[],city_end[],detay_data[],detay_end[];
 #include "keys.h"
 #include "audio.h"
 #include "detay_view.h"
+#include "idle.h"
 
 namespace panel {
 constexpr int dc=8, cs=9, clk=10, mosi=11;
@@ -240,6 +241,9 @@ void wait(){ulTaskNotifyTake(pdTRUE,portMAX_DELAY);}
 static float pos=0,tempo=108,sceneTime=0,goal=0;
 static bool paused=false,measured=false;
 static int theme=0,zoomIndex=3,dir=1;   // starts in the 3D chase view
+// Theme last chosen by the app (0x0C), and whether the button has already
+// switched day/night on the 8-bit map (see WalkButton::zoom).
+static int appTheme=0;static bool lightFlipped=false;
 static uint32_t lastFrame=0;
 // Walk and detail views: camera this much closer than the original framing.
 static constexpr float closer=.82f;
@@ -339,6 +343,14 @@ static void ARDUINO_ISR_ATTR onButton(){
   edges[k].pressed=digitalRead(0)==LOW;
   head=(k+1)&15;
 }
+// BOOT double press walks through: 3D map -> 8-bit map -> 8-bit map in the
+// other light (day <-> night) -> back to the 3D map in the app's light.
+static void buttonMap(){
+  if(zoomIndex!=detayView){zoomIndex=detayView;lightFlipped=false;}
+  else if(!lightFlipped){theme=theme==1?0:1;lightFlipped=true;}
+  else{zoomIndex=3;theme=appTheme;lightFlipped=false;}
+  Serial.printf("View: %s, %s\n",zoomIndex==3?"seyir (3D)":"solen (8-bit map)",theme==1?"night":theme==0?"day":"dusk");
+}
 static void changeZoom(){
   zoomIndex=(zoomIndex+1)%viewCount;
   Serial.println(zoomIndex==0?"Zoom: walk":zoomIndex==1?"Zoom: detail":zoomIndex==2?"Zoom: overview":zoomIndex==3?"View: seyir":"View: solen (detailed map)");
@@ -353,14 +365,21 @@ static void handleAction(WalkButton::Action a){
   if(a==WalkButton::pause&&hold){hold=false;return;}
   switch(a){
     case WalkButton::pause:toggle();break;
-    // Double press: the two maps, 3D chase view and the flat "8-bit" map.
-    case WalkButton::zoom:
-      zoomIndex=zoomIndex==detayView?3:detayView;
-      Serial.println(zoomIndex==3?"View: seyir (3D)":"View: solen (8-bit map)");break;
+    case WalkButton::zoom:buttonMap();break;
     case WalkButton::next:nextScene();break;
     case WalkButton::sensor:sensorMode();break;
     default:break;
   }
+}
+// Face state, see paintFace.
+static bool standalone=false;
+static float irisOpen=0;
+static uint32_t linkAt=0;
+// With the face up, the first press only brings the demo map; after that the button works as usual.
+static void wake(WalkButton::Action a){
+  if(a==WalkButton::none)return;
+  if(!linked&&!standalone){standalone=true;Serial.println("View: demo map (no phone)");return;}
+  handleAction(a);
 }
 static void readButton(){
   static WalkButton key;
@@ -372,9 +391,9 @@ static void readButton(){
     if(t-last<25||active==down)continue;
     last=t;down=active;
     if(active)start=t;
-    else handleAction(key.release(t,t-start));
+    else wake(key.release(t,t-start));
   }
-  handleAction(key.poll(millis()));
+  wake(key.poll(millis()));
 }
 // Screenshot (tools/ekran.py reads it): the line "SEYIR-SHOT 240 240 <metre>
 // RLE <bytes>", then the frame in runs of 3 bytes: count (1..255) and an
@@ -454,6 +473,20 @@ static void drawLink(){
   }
 }
 // Frame on both cores: core 0 draws rows [0,split), this core [split,240).
+// The face shows while no phone is connected (see idle.h). `standalone` puts
+// the demo map up without a phone: any BOOT press, or any key over USB.
+// irisOpen: 0 = face only, 1 = map only, between = the map opening or closing.
+constexpr float greetSeconds=1.5f;
+static float greeting(){return linked?fminf((millis()-linkAt)*.001f/greetSeconds,1):0;}
+static void paintFace(){
+  city::face(device,millis()*.001f,greeting());
+  panel::ready();
+  worker::start([]{panel::copyVisible(0,120);});
+  panel::copyVisible(120,240);
+  worker::wait();
+  panel::send();
+  if(grabNext){grabNext=false;sendShot();}
+}
 static void paint(){
   uint32_t t0=micros();
   const bool detay=zoomIndex==detayView;
@@ -506,6 +539,7 @@ static void paint(){
     city::turnBadge(device,pos,dir);
   }
   drawLink();
+  city::iris(device,irisOpen);
   uint32_t t2=micros();
   panel::ready();
   worker::start([]{panel::copyVisible(0,120);});
@@ -735,7 +769,7 @@ static void handleRovia(const rv::Msg& m){
         Serial.printf("EV rx pose %.1f %.1f -> %.1f m (yol %.0f m)\n",rv::poseE,rv::poseN,goal,offRoute);
       }break;
     case 0x0C:
-      if(len>=2&&d[1]<=2){theme=d[1]==2?0:d[1]==1?1:2;Serial.printf("EV rx theme %u\n",d[1]);}break;
+      if(len>=2&&d[1]<=2){theme=appTheme=d[1]==2?0:d[1]==1?1:2;lightFlipped=false;Serial.printf("EV rx theme %u\n",d[1]);}break;
     case 0x0D:
       if(len>=2&&d[1]<viewCount){zoomIndex=d[1];Serial.printf("EV rx view %u\n",d[1]);}break;
     case 0x15:
@@ -787,6 +821,7 @@ void setup(){
   Serial.println(motion::begin()?"QMI8658 OK":"IMU offline: fixed view");
   delay(1280);attachInterrupt(digitalPinToInterrupt(0),onButton,CHANGE);lastFrame=micros();
 }
+static void countFrame();
 void loop(){
   uint32_t now=micros();
   float dt=fminf((now-lastFrame)*1e-6f,0.3f);lastFrame=now;
@@ -795,17 +830,21 @@ void loop(){
   if(linked!=wasLinked){
     wasLinked=linked;
     Serial.println(linked?"EV link connected":"EV link disconnected");
+    if(linked){linkAt=millis();standalone=false;}
     if(!linked&&hold)holdUntil=millis()+5000;
   }
   pumpRovia();
   static char usbLine[512];
   static size_t usbLen=0;
   while(Serial.available()){
+    // (not for 'g' screenshot and 'f' face, so the face itself can be captured)
+    if(!linked&&!standalone&&Serial.peek()!='g'&&Serial.peek()!='f'){standalone=true;irisOpen=1;}
     if(usbLen||Serial.peek()=='{'){readLines(Serial,usbLine,usbLen,sizeof usbLine,"usb");break;}
     switch(Serial.read()){
       case 'i':sensorMode();break;
       case 'n':nextScene();break;
       case 'm':changeZoom();break;
+      case 'z':buttonMap();break;   // same as a BOOT double press
       case 'b':dir=-dir;goal=pos;paused=atEnd();break;
       case 'p':toggle();break;
       case 'r':restart();break;
@@ -815,9 +854,14 @@ void loop(){
       case '-':tempo=fmaxf(60,tempo-6);break;
       case 'c':if(motion::addr)motion::calibrate();lastFrame=micros();break;
       case 'g':grabNext=true;break;
+      case 'f':standalone=false;irisOpen=0;break;   // back to the face
     }
   }
   motion::update(dt);
+  // Face, greeting, then the map opens; it closes again when the phone leaves.
+  if(!linked&&!standalone)irisOpen=fmaxf(0,irisOpen-dt*2.4f);
+  else if(greeting()>=1||!linked)irisOpen=fminf(1,irisOpen+dt*1.5f);
+  if(irisOpen<=0){paintFace();countFrame();delay(8);return;}
   if(hold&&int32_t(millis()-holdUntil)>=0)hold=false;
   if(source==phoneWalk){
     // Follow Rovia: glide toward the projected GPS metre, both ways.
@@ -848,6 +892,9 @@ void loop(){
     if(showF<.002f)showF=0;
   }
   paint();
+  countFrame();
+}
+static void countFrame(){
   static uint32_t stamp=millis(),frames=0;frames++;
   uint32_t elapsed=millis()-stamp;
   if(elapsed>=3000){

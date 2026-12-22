@@ -10,9 +10,11 @@
 #include "../../src/captions.h"
 #include "../../src/overlay.h"
 #include "../../src/detay_view.h"
+#include "../../src/idle.h"
 static city::Raster<240> dev;
 int main(int argc,char** argv){
-  // shot: metre,stop,show,turn,light,map (map 0 = detailed, 1 = plain map in the 3D chase view)
+  // shot: metre,stop,show,turn,light,map (map 0 = detailed, 1 = plain map in the 3D chase view,
+  // 2 = the idle face: time, greeting 0..1)
   auto load=[](const char* name){
     std::vector<unsigned char> m;FILE* f=fopen(name,"rb");if(!f)exit(1);
     fseek(f,0,SEEK_END);size_t n=ftell(f);rewind(f);m.resize(n);if(fread(m.data(),1,n,f)!=n)exit(2);fclose(f);return m;};
@@ -29,7 +31,10 @@ int main(int argc,char** argv){
   std::vector<unsigned char> out(cols*240*S*rows*240*S*3);
   for(size_t i=0;i<shots.size();i++){
     float s=shots[i][0];int stop=int(shots[i][1]),light=int(shots[i][4]);
-    if(shots[i][5]>0){
+    if(shots[i][5]==2){
+      // face: time, greeting 0..1
+      city::face(dev,shots[i][0],shots[i][1]);
+    }else if(shots[i][5]==1){
       dev.detay=false;dev.squash=.3f;dev.solidFrom=size_t(-1);
       dev.cam.setupView(s,0,.31f,13.0f*.9f,18.3f*.9f,2*atanf(120/146.f),330,1,240);
       dev.routeWidth=3.6f;dev.routeBehind=40;dev.lower=true;
@@ -40,6 +45,7 @@ int main(int argc,char** argv){
       if(shots[i][2]>.5f)city::detayStory(dev,stop,1.3f);
       city::detayPins(dev,0,stop,shots[i][2]>.5f?stop:-1,1);
     }
+    if(shots[i][5]>2)city::iris(dev,shots[i][5]-3);
     for(int y=0;y<240*S;y++)for(int x=0;x<240*S;x++){
       unsigned c=dev.pixels[(y/S)*240+x/S];
       size_t o=(((i/3)*240*S+y)*cols*240*S+(i%3)*240*S+x)*3;

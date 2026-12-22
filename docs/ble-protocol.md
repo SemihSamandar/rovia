@@ -85,7 +85,8 @@ flash belleğinde taşır ve bu protokolle telefondan gelen rotayı haritanın �
 - `0x07` Guide: üstteki dönüş rozeti (sol/sağ ve mesafe). `0x02` Haptic: `3` ekranda "Vardınız" kartı,
   `1`/`2` ekran kenarında sol/sağ ışık. `0x0C` Theme: `0` gün batımı, `1` gece, `2` gündüz renkleri.
   `0x03` Idle: kart demo rotasına döner. `0x01` Nav ve `0x08` Heading kayda geçer, çizimi değiştirmez.
-- BOOT düğmesi: tek basış `3` (duraklat/devam), uzun basış `2` (durağı geç), çift basış kartta iki harita arasında geçer: 3B (View `3`) ve 8-bit (View `4`). Kart 3B haritayla açılır; 3B haritada sıradan binalar her yerde alçak durur (yüksekliğin 0,3'ü), duraklardaki yapılar tam boydadır ve güzergâhın önündeki kısmı ince bir çizgiyle her şeyin üstünde de görünür.
+- BOOT düğmesi: tek basış `3` (duraklat/devam), uzun basış `2` (durağı geç), çift basış kartta sırayla geçer: 3B harita (View `3`) → 8-bit harita (View `4`) → 8-bit haritanın öbür ışığı (gündüz ↔ gece) → yeniden 3B harita (uygulamanın seçtiği ışıkla). Kart 3B haritayla açılır; 3B haritada sıradan binalar her yerde alçak durur (yüksekliğin 0,3'ü), duraklardaki yapılar tam boydadır ve güzergâhın önündeki kısmı ince bir çizgiyle her şeyin üstünde de görünür.
+- Telefon bağlı değilken kart harita yerine bekleme yüzünü gösterir (göz kırpan iki göz, bekleyen üç nokta). Bağlanınca 1,5 sn'lik selam oynar ve harita ortadan açılır; bağlantı kopunca yüz geri gelir. Yüz ekrandayken BOOT'a ilk basış demo haritayı açar.
 - Üstteki nokta: gri bağlı değil, mavi bağlı, turuncu 6 sn'dir konum gelmiyor.
 
 ### Şölen haritası (v0.8, `0x0D` View = `4`)
