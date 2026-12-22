@@ -107,10 +107,16 @@ struct Camera {
   // Perspective camera `back` metres behind the walker at route distance s,
   // `height` metres above the ground. back=0 is the walker's own eyes.
   void setupView(float s,float shift,float pitch,float height,float back,float fov,float far,int dir,int size){
-    persp=true;
-    a=heading(s,dir)+shift;sn=sinf(a);cs=cosf(a);
+    float b=heading(s,dir)+shift;
     V loc=place(s);
-    x=loc.x-back*sn;y=loc.y-back*cs;eh=height;
+    setupPose(loc.x-back*sinf(b),loc.y-back*cosf(b),height,b,pitch,fov,far,size,loc);
+  }
+  // Perspective camera at (px,py,height) looking along `bearing`, pitched down.
+  // `loc` is the walker, for the puck on the ground.
+  void setupPose(float px,float py,float height,float bearing,float pitch,float fov,float far,int size,V loc){
+    persp=true;
+    a=bearing;sn=sinf(a);cs=cosf(a);
+    x=px;y=py;eh=height;
     sp=sinf(pitch);cp=cosf(pitch);t=sp;c=cp;
     f=size*.5f/tanf(fov*.5f);cx=size*.5f;cy=size*.5f;k=size/240.f;
     farZ=far;fogStart=far*.38f;
@@ -151,7 +157,7 @@ static_assert(sizeof(Face)==10&&sizeof(Patch)==12&&sizeof(Point)==6,"data packin
 constexpr int maxVertices=1024;
 // Optional RAM copy of every patch's bounding box, so culling does not have to
 // fetch each patch header from flash. Same order as the stream.
-struct PatchRef {int16_t x0,y0,x1,y1;uint32_t offset:21,top:11;};  // top: highest vertex, 0.05 m
+struct PatchRef {int16_t x0,y0,x1,y1;uint32_t offset:21,top:11;};  // offset: in 2 bytes (4 MB); top: highest vertex, 0.05 m
 inline std::vector<PatchRef> buildIndex(const unsigned char* stream,size_t bytes){
   std::vector<PatchRef> refs;
   size_t k=0,n=0;
@@ -164,7 +170,7 @@ inline std::vector<PatchRef> buildIndex(const unsigned char* stream,size_t bytes
     int top=0;
     for(int j=0;j<p.nv;j++)top=std::max(top,int(vv[j].z));
     PatchRef ref{p.x0,p.y0,p.x1,p.y1,0,0};
-    ref.offset=uint32_t(k);ref.top=uint32_t(std::min(top,2047));
+    ref.offset=uint32_t(k/2);ref.top=uint32_t(std::min(top,2047));
     refs.push_back(ref);
     k+=sizeof(Patch)+p.nv*sizeof(Point)+p.nf*sizeof(Face);
   }
@@ -187,9 +193,14 @@ inline Color shade(unsigned r,unsigned g,unsigned b,int light){
   if(light==2)return rgb((r<<16)|(g*95/100<<8)|(b*85/100));
   return rgb((r<<16)|(g<<8)|b);
 }
+// Light 3 is the detailed map ("detay"): its tiles carry the demo's sunset colours as they are.
+constexpr int detayLight=3;
+inline Color groundColor(int light){return light==detayLight?rgb(0x6b5a7e):shade(233,231,222,light);}
+#include "detay.h"
 // Sky (zenith, horizon) per light theme; the horizon colour is also the haze.
 inline void skyColors(int light,unsigned& zenith,unsigned& horizon){
-  if(light==1){zenith=0x0a1626;horizon=0x2a4660;}
+  if(light==detayLight){zenith=0x4d56ac;horizon=0x9b7396;}
+  else if(light==1){zenith=0x0a1626;horizon=0x2a4660;}
   else if(light==2){zenith=0x86acd2;horizon=0xe6dccb;}
   else{zenith=0x6fa6dc;horizon=0xd6e5f1;}
 }
@@ -299,8 +310,18 @@ struct Pen{
   void background(int light){
     const Camera& cam=r.cam;
     unsigned zen,hor;skyColors(light,zen,hor);
-    Color sky0=rgb(zen),haze=rgb(hor),ground=shade(233,231,222,light);
+    Color sky0=rgb(zen),haze=rgb(hor),ground=groundColor(light);
+    // Detailed map: the demo's sunset. Three-colour sky, a low sun, two mountain ridges.
+    const bool dusk=light==detayLight;
+    const float hz=std::max(10.f,cam.cy-cam.f*cam.sp/cam.cp);
+    const Color top=rgb(0x4d56ac),middle=rgb(0xf68892),base=rgb(0xffce8a);
     for(int y=y0;y<y1;y++){
+      if(dusk&&y<hz){
+        float t=y/hz;
+        Color c=t<.68f?mix(top,middle,int(256*t/.68f)):mix(middle,base,int(256*(t-.68f)/.32f));
+        std::fill(r.pixels+y*N,r.pixels+(y+1)*N,c);
+        continue;
+      }
       float v=(cam.cy-(y+.5f))/cam.f,dh=v*cam.cp-cam.sp,yf=v*cam.sp+cam.cp;
       Color c;
       if(dh<-1e-4f){
@@ -309,10 +330,29 @@ struct Pen{
       }else c=mix(haze,sky0,int(255*clamp(dh*2.2f,0,1)));
       std::fill(r.pixels+y*N,r.pixels+(y+1)*N,c);
     }
+    if(!dusk||hz<=y0-2)return;
+    const float kk=N/240.f,sunA=-.32f-cam.a;
+    if(cosf(sunA)>0){
+      float sx=cam.cx+cam.f*sinf(sunA),sy=hz-23*kk;
+      circle(sx,sy,14*kk,rgb(0xffefd0));
+      span(int(sy+6*kk),int(sx-12*kk),int(sx+12*kk),rgb(0xffb486));
+      span(int(sy+10*kk),int(sx-10*kk),int(sx+10*kk),rgb(0xffb486));
+    }
+    // Ridge heights come from a table over the whole turn (detay.h).
+    const float perPx=.0057f/kk,step=6.2831853f/detayRidgeN;
+    for(int j=0;j<2;j++){
+      Color c=rgb(j?0x745f91:0xaf7296);
+      for(int x=0;x<N;x++){
+        float a=cam.a+(x-N*.5f)*perPx;
+        int i=int(floorf(a/step))%detayRidgeN;if(i<0)i+=detayRidgeN;
+        int from=std::max(y0,int(hz-detayRidge[j][i]*kk)),to=std::min(y1,int(hz)+1);
+        for(int y=from;y<to;y++)r.pixels[y*N+x]=c;
+      }
+    }
   }
   CITY_HOT void map(const unsigned char* stream,size_t bytes,int light){
     if(r.cam.persp)background(light);
-    else std::fill(r.pixels+y0*N,r.pixels+y1*N,shade(233,231,222,light));
+    else std::fill(r.pixels+y0*N,r.pixels+y1*N,groundColor(light));
     std::fill(r.depth+y0*N,r.depth+y1*N,0);
     const Camera& cam=r.cam;
     // Perspective culling planes: screen sides and this band's top and bottom rows.
@@ -321,11 +361,12 @@ struct Pen{
     unsigned zen,hor;skyColors(light,zen,hor);
     Color haze=rgb(hor);
     float fogSpan=fdiv(1.f,cam.farZ-cam.fogStart);
-    const PatchRef* ref=r.index.empty()?nullptr:r.index.data();
-    size_t refs=r.index.size(),next=0;
+    const std::vector<PatchRef>& idx=r.detay?r.indexDetay:r.index;
+    const PatchRef* ref=idx.empty()?nullptr:idx.data();
+    size_t refs=idx.size(),next=0;
     auto end=stream+bytes;
     while(ref?next<refs:stream<end){
-      const unsigned char* at=ref?stream+ref[next].offset:nullptr;
+      const unsigned char* at=ref?stream+ref[next].offset*2u:nullptr;
       int16_t bx0,by0,bx1,by1;
       if(ref){bx0=ref[next].x0;by0=ref[next].y0;bx1=ref[next].x1;by1=ref[next].y1;next++;}
       else{auto &h=*reinterpret_cast<const Patch*>(stream);bx0=h.x0;by0=h.y0;bx1=h.x1;by1=h.y1;at=stream;
@@ -349,7 +390,9 @@ struct Pen{
       if(p.nv>maxVertices)continue;
       auto vv=reinterpret_cast<const Point*>(at+sizeof(Patch));
       auto ff=reinterpret_cast<const Face*>(vv+p.nv);
-      if(r.lower){
+      // The stop models of the detailed map always stand at full height.
+      const bool low=r.lower&&next<=r.solidFrom;
+      if(low){
         // Chase view, as in the browser simulator: buildings near the camera
         // and in the corridor between it and the walker sink smoothly, so the
         // walker and the route stay in view. Per vertex: ground stays put.
@@ -371,7 +414,7 @@ struct Pen{
         Color col=shade(f.red,f.green,f.blue,light);
         if(A.z<0||B.z<0||C.z<0){
           auto w=[&](int i){float x=vv[i].x*.1f,y=vv[i].y*.1f,h=vv[i].z*.05f;
-                            return cam.view(x,y,r.lower?lowered(x,y,h):h);};
+                            return cam.view(x,y,low?lowered(x,y,h):h);};
           clipped(w(f.a),w(f.b),w(f.c),col);
           continue;
         }
@@ -389,7 +432,7 @@ struct Pen{
     float dx=x-cam.x,dy=y-cam.y,fwd=dx*cam.sn+dy*cam.cs,side=fabsf(dx*cam.cs-dy*cam.sn);
     // Istanbul's streets are far narrower than the simulator's, so the
     // corridor is wider here and every building a little lower (.8).
-    h*=.8f;
+    h*=r.squash;
     if(fwd>=Lfwd||side>=Lside)return h;
     auto ease=[](float t){t=clamp(t,0,1);return t*t*(3-2*t);};
     float k=std::max(ease((side-Lside0)*(1/(Lside-Lside0))),ease((fwd-Lfwd0)*(1/(Lfwd-Lfwd0))));
@@ -535,6 +578,12 @@ struct Raster{
   std::vector<PatchRef> index;
   float routeWidth=2.4f,routeBehind=0;  // perspective ribbon, metres
   bool lower=false;  // seyir view: lower the buildings between the camera and the walker
+  float squash=.8f;  // ... and all buildings by this factor
+  // Detailed map (data/istanbul-detay.bin): its own tile index. Tiles from
+  // solidFrom on are the stop models, which are never lowered.
+  std::vector<PatchRef> indexDetay;
+  bool detay=false;
+  size_t solidFrom=size_t(-1);
   Pen<N> pen(int y0=0,int y1=N,int slot=0){return Pen<N>{*this,y0,y1,projected[slot]};}
   void span(int y,int left,int right,Color color){pen().span(y,left,right,color);}
   void circle(float x,float y,float r,Color color){pen().circle(x,y,r,color);}

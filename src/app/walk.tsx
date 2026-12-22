@@ -35,7 +35,7 @@ import { useApp } from '../state/AppState';
  * Anlatımlar uygulamayla birlikte gelir; internet çekmese de çalışır.
  */
 export default function WalkScreen() {
-  const { t, plan, profile } = useApp();
+  const { t, plan, profile, mapStyle } = useApp();
   const { day } = useLocalSearchParams<{ day: string }>();
   const stops = useMemo(() => plan.find((d) => String(d.day) === day)?.stops ?? [], [plan, day]);
   const lang = contentLang(profile.lang);
@@ -101,6 +101,10 @@ export default function WalkScreen() {
     heading: 0,
   });
 
+  // Anlatım bitti ya da kesildi: kart (Şölen haritası) takip kamerasına dönsün.
+  const storyEnded = useCallback(() => {
+    if (compass.connected) compass.sendStory(false).catch(() => undefined);
+  }, []);
   const next = useCallback(() => {
     Speech.stop();
     setIndex((i) => i + 1);
@@ -174,9 +178,11 @@ export default function WalkScreen() {
     );
   }, [pos, heading]);
 
+  // Detaylı ("Şölen") harita seçiliyse kart onu çizer; yoksa mevcut haritanın seçili görünümünü.
+  const sentView = mapStyle === 'solen' ? CardView.Solen : cardView;
   useEffect(() => {
-    if (compassState === 'on' && compass.connected) compass.sendView(cardView).catch(() => undefined);
-  }, [compassState, cardView]);
+    if (compassState === 'on' && compass.connected) compass.sendView(sentView).catch(() => undefined);
+  }, [compassState, sentView]);
 
   // Karta yön ve manevra
   const headingDeg = Math.round(heading);
@@ -353,12 +359,18 @@ export default function WalkScreen() {
       // Mevsimlik, samimi anlatım; yapının sağda mı solda mı kaldığı yürüme yönüne göre.
       const text = storyFor(target, lang, { from: latest.current.pos, walkHeading: latest.current.heading });
       logCompass('info', `varış: ${target.name[lang]}, anlatım başladı`);
+      if (compass.connected) compass.sendStory(true).catch(() => undefined);
       Speech.speak(text, {
         language: contentSpeech(profile.lang),
-        onDone: () => logCompass('info', `anlatım bitti: ${target.name[lang]}`),
+        onDone: () => {
+          logCompass('info', `anlatım bitti: ${target.name[lang]}`);
+          storyEnded();
+        },
+        onStopped: storyEnded,
+        onError: storyEnded,
       });
     }
-  }, [dist, target, lang, paused, profile.lang]);
+  }, [dist, target, lang, paused, profile.lang, storyEnded]);
 
   useEffect(() => {
     if (paused) Speech.stop();
@@ -404,7 +416,13 @@ export default function WalkScreen() {
         </View>
       </View>
       {compassState === 'missing' && <Muted>{t.compassMissing}</Muted>}
-      {compassState === 'on' && (
+      <Button
+        label={`${MAP_LABEL.title[lang]}: ${MAP_LABEL[mapStyle][lang]}`}
+        onPress={() => router.push('/map-style')}
+        variant="ghost"
+        arrow
+      />
+      {compassState === 'on' && mapStyle === 'normal' && (
         <View style={styles.row}>
           {VIEW_CHOICES.map((v) => (
             <View key={v.view} style={{ flex: 1 }}>
@@ -506,6 +524,12 @@ const VIEW_CHOICES: { view: CardView; label: Record<'tr' | 'en', string> }[] = [
   { view: CardView.Seyir, label: { tr: 'Seyir', en: 'Chase' } },
   { view: CardView.Walk, label: { tr: 'Yürüyüş', en: 'Top view' } },
 ];
+/** Harita seçim düğmesinin etiketi (seçim ekranı: map-style). */
+const MAP_LABEL: Record<'title' | 'normal' | 'solen', Record<'tr' | 'en', string>> = {
+  title: { tr: 'Kart haritası', en: 'Card map' },
+  normal: { tr: 'Normal', en: 'Standard' },
+  solen: { tr: 'Şölen', en: 'Showcase' },
+};
 /** Demo yürüyüş hızı (m/sn); gerçek yürüyüş ~1,4. Demo biraz hızlı ki bekletmesin. */
 const DEMO_SPEED = 2.5;
 /** Demo, durağa bundan uzaksan durağın bu kadar uzağından başlar (metre). */

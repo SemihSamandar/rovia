@@ -27,18 +27,26 @@ export enum MsgType {
   Pose = 0x0b,
   Theme = 0x0c,
   View = 0x0d,
+  // 0x0E–0x14: kartın SD kartındaki anlatım dosyaları (v0.7).
+  Story = 0x15,
 }
 
 /**
  * Kartın harita görünümü (0x0D, v0.6). Pusula–Seyir firmware'i Tarihi Yarımada'yı 3B çizer:
  * Seyir = Seyir.html takip kamerası (arkadan, sokak hizasında); Walk/Detail/Overview = yukarıdan.
+ * Solen (v0.8) = detaylı harita: gün batımı, özenle modellenmiş duraklar, durakta yapının
+ * etrafında dönen kamera. Eski firmware bu değeri yok sayar ve önceki görünümde kalır.
  */
 export enum CardView {
   Walk = 0,
   Detail = 1,
   Overview = 2,
   Seyir = 3,
+  Solen = 4,
 }
+
+/** Kart haritası seçimi (harita seçim ekranı): mevcut harita ya da detaylı "Şölen" haritası. */
+export type MapStyle = 'normal' | 'solen';
 
 export function encodeView(view: CardView): string {
   return toBase64([MsgType.View, view]);
@@ -224,6 +232,11 @@ export function encodeHaptic(kind: Haptic): string {
   return toBase64([MsgType.Haptic, kind]);
 }
 
+/** Anlatım telefonda başladı/bitti (0x15, v0.8): Şölen haritasında kamera bu sürede durağın etrafında döner. */
+export function encodeStory(on: boolean): string {
+  return toBase64([MsgType.Story, on ? 1 : 0]);
+}
+
 async function requestAndroidPermissions(): Promise<boolean> {
   if (Platform.OS !== 'android') return true;
   const res = await PermissionsAndroid.requestMultiple([
@@ -368,6 +381,11 @@ class CompassClient {
   vibrate(kind: Haptic) {
     logCompass('tx', `Haptic ${Haptic[kind]}`);
     return this.write(encodeHaptic(kind));
+  }
+
+  sendStory(on: boolean) {
+    logCompass('tx', `Story ${on ? 'başladı' : 'bitti'}`);
+    return this.write(encodeStory(on));
   }
 
   sendView(view: CardView) {

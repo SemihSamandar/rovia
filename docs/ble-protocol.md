@@ -1,4 +1,4 @@
-# ROVIA Pusula — BLE Protokolü (v0.6)
+# ROVIA Pusula — BLE Protokolü (v0.8)
 
 Telefon **merkezdir** (BLE central); pusula (ESP32) **çevre birimidir** (peripheral).
 Bütün hesap telefonda yapılır. Pusula yalnızca gösterir, titreşir ve düğme olaylarını geri yollar.
@@ -32,7 +32,8 @@ Bütün hesap telefonda yapılır. Pusula yalnızca gösterir, titreşir ve dü�
 | `0x0A` RouteData | `u8 origin`, `u16 start`, ardından `n` × (`i16 x`, `i16 z`) | Rota noktaları, `start` sıradan itibaren. En çok 320 nokta. |
 | `0x0B` Pose | `u8 origin`, `i16 x`, `i16 z` | Kullanıcının konumu (~1 Hz); kart iki bildirim arasını yürütür. |
 | `0x0C` Theme | `u8 theme` | Renk teması: `0` gün batımı, `1` gece, `2` gündüz. |
-| `0x0D` View | `u8 view` | Kart harita görünümü (v0.6): `0` yürüyüş (yukarıdan 3B), `1` detay, `2` genel, `3` Seyir (arkadan takip kamerası). Eski firmware yok sayar. |
+| `0x0D` View | `u8 view` | Kart harita görünümü (v0.6): `0` yürüyüş (yukarıdan 3B), `1` detay, `2` genel, `3` Seyir (arkadan takip kamerası), `4` Şölen (v0.8: detaylı harita, aşağıya bakın). Eski firmware yok sayar. |
+| `0x15` Story | `u8 on` | v0.8: anlatım telefonda başladı (`1`) ya da bitti (`0`). Şölen haritasında kamera bu sürede durağın modelinin etrafında döner. Kart 4 dakika sonra kendiliğinden bitmiş sayar. |
 
 Örnek: yön 135°, mesafe 420 m → `01 87 00 A4 01`
 
@@ -86,3 +87,17 @@ flash belleğinde taşır ve bu protokolle telefondan gelen rotayı haritanın �
   `0x03` Idle: kart demo rotasına döner. `0x01` Nav ve `0x08` Heading kayda geçer, çizimi değiştirmez.
 - BOOT düğmesi: tek basış `3` (duraklat/devam), uzun basış `2` (durağı geç), çift basış kartta görünüm değiştirir.
 - Üstteki nokta: gri bağlı değil, mavi bağlı, turuncu 6 sn'dir konum gelmiyor.
+
+### Şölen haritası (v0.8, `0x0D` View = `4`)
+
+Uygulamadaki harita seçim ekranı (`src/app/map-style.tsx`) iki harita sunar: **Normal** (yukarıdaki
+görünümler) ve **Şölen**. Şölen ayrı bir karo dosyasından çizilir (`data/istanbul-detay.bin`):
+
+- Gün batımı renkleri; güneş ve dağ silüetli gökyüzü. `0x0C` Theme bu haritada renkleri değiştirmez.
+- Altı durak özenle modellenmiştir: Ayasofya, Gülhane kapısı, Sirkeci Garı, Yeni Cami, Galata Köprüsü
+  (kuleler, fenerler, oltalı balıkçılar, Haliç'te vapurlar) ve Galata Kulesi.
+- Duraklar numaralı iğnelerle gösterilir: sıradaki pembe, gidilen yeşil, diğerleri sarı.
+- Varışta (`0x02` Haptic `3`) kamera yapının etrafında ağır ağır döner; üstte durak numarası, altta
+  hoparlör simgesi çıkar. Dönüş 7 sn sürer; `0x15` Story `1` ile anlatım bitene (`0`) kadar, kart
+  anlatımı kendi hoparlöründen çalıyorsa çalma bitene kadar uzar.
+- Rota pilot duraklardan birine 160 m'den yakın bitmiyorsa kamera dönmez, yalnız takip eder.

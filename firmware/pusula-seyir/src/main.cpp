@@ -18,9 +18,11 @@ extern "C" esp_err_t esp_psram_extram_add_to_heap_allocator(void);
 #include "turn.h"
 #include "link.h"
 static city::Raster<240> device;
-extern "C" const unsigned char city_data[],city_end[];
+extern "C" const unsigned char city_data[],city_end[],detay_data[],detay_end[];
 #include "step.h"
 #include "keys.h"
+#include "audio.h"
+#include "detay_view.h"
 
 namespace panel {
 constexpr int dc=8, cs=9, clk=10, mosi=11;
@@ -266,7 +268,12 @@ static void emit(const char* fmt,...){
   n=std::min(n,int(sizeof buf)-2);
   Serial.print("EV tx ");Serial.println(buf);
 }
-static const char* viewName(){return zoomIndex==0?"yuruyus":zoomIndex==1?"detay":zoomIndex==2?"genel":"seyir";}
+// Views 0-3 draw the plain map; 4 is the detailed map ("şölen": modelled stops, sunset).
+constexpr int viewCount=5,detayView=4;
+static float showF=0;   // detailed map: 0 chase camera .. 1 orbiting the stop whose story plays
+static int showStop=-1;
+static bool storyOn=false;static uint32_t storyAt=0;   // Rovia reads the story on the phone (0x15)
+static const char* viewName(){return zoomIndex==0?"yuruyus":zoomIndex==1?"detay":zoomIndex==2?"genel":zoomIndex==3?"seyir":"solen";}
 static void sendHello(){
   char list[520];int n=0;
   for(int i=0;i<6;i++){
@@ -333,15 +340,15 @@ static void ARDUINO_ISR_ATTR onButton(){
   head=(k+1)&15;
 }
 static void changeZoom(){
-  zoomIndex=(zoomIndex+1)%4;
-  Serial.println(zoomIndex==0?"Zoom: walk":zoomIndex==1?"Zoom: detail":zoomIndex==2?"Zoom: overview":"View: seyir");
+  zoomIndex=(zoomIndex+1)%viewCount;
+  Serial.println(zoomIndex==0?"Zoom: walk":zoomIndex==1?"Zoom: detail":zoomIndex==2?"Zoom: overview":zoomIndex==3?"View: seyir":"View: solen (detailed map)");
 }
 namespace rv{void button(uint8_t code);}
 static void handleAction(WalkButton::Action a){
   static const char* const names[]={"","pause","zoom","next","sensor"};
   if(a!=WalkButton::none)emit("{\"t\":\"button\",\"a\":\"%s\"}",names[a]);
   // Rovia: single press = pause/resume the story (3), long press = skip the stop (2).
-  if(a==WalkButton::pause)rv::button(3);
+  if(a==WalkButton::pause){rv::button(3);audio::hold(!audio::held);}
   if(a==WalkButton::next&&source==phoneWalk){rv::button(2);return;}
   if(a==WalkButton::pause&&hold){hold=false;return;}
   switch(a){
@@ -406,6 +413,7 @@ static void sendShot(){
   Serial.println();
   if(left)Serial.printf("SEYIR-SHOT eksik: %u bayt gonderilemedi\n",unsigned(left));
 }
+static float sceneClock(){return millis()*.001f;}
 // Link dot at the top, arrival banner, and the hold hint.
 static void drawLink(){
   using city::rgb;
@@ -424,7 +432,9 @@ static void drawLink(){
     }
   }
   uint32_t age=millis()-arrivedAt;
-  if(arrivedShow&&(age<7000||hold)){
+  if(zoomIndex==detayView&&showF>.5f&&showStop>=0){
+    city::detayStory(device,showStop,sceneClock());
+  }else if(arrivedShow&&(age<7000||hold)){
     float y=172;
     int w=std::max(city::labels[20].w,arrivedStop>=0?city::labels[arrivedStop].w:0)/2+18;
     device.stroke({float(120-w+14),y},{float(120+w-14),y},33,rgb(0xd9a46a));
@@ -443,7 +453,12 @@ static void drawLink(){
 // Frame on both cores: core 0 draws rows [0,split), this core [split,240).
 static void paint(){
   uint32_t t0=micros();
-  if(zoomIndex==3){
+  const bool detay=zoomIndex==detayView;
+  device.detay=detay;device.squash=.8f;device.solidFrom=size_t(-1);
+  if(detay){
+    // Detailed map: chase camera; while a stop's story plays it orbits the stop's model.
+    city::detayCamera(device,pos,dir,motion::roll,motion::pitch,showF,showStop,(millis()-arrivedAt)*.001f);
+  }else if(zoomIndex==3){
     // "Seyir" view, the chase camera of Seyir.html (work/Map "Sürüş"): 13 m up
     // and 18.3 m behind the walker, pitched 0.31 rad down, 146 px focal length.
     // Buildings between camera and walker sink so the route stays in view.
@@ -457,8 +472,13 @@ static void paint(){
     device.cam.setup(pos,motion::roll*.7f,pitch,radius,dir,240);
     device.lower=false;
   }
-  worker::start([]{device.pen(0,split,0).scene(city_data,city_end-city_data,pos,dir,theme,sceneTime);});
-  device.pen(split,240,1).scene(city_data,city_end-city_data,pos,dir,theme,sceneTime);
+  if(detay){
+    worker::start([]{device.pen(0,split,0).scene(detay_data,detay_end-detay_data,pos,dir,city::detayLight,sceneTime);});
+    device.pen(split,240,1).scene(detay_data,detay_end-detay_data,pos,dir,city::detayLight,sceneTime);
+  }else{
+    worker::start([]{device.pen(0,split,0).scene(city_data,city_end-city_data,pos,dir,theme,sceneTime);});
+    device.pen(split,240,1).scene(city_data,city_end-city_data,pos,dir,theme,sceneTime);
+  }
   uint32_t mine=micros()-t0;
   worker::wait();
   uint32_t t1=micros();
@@ -472,8 +492,16 @@ static void paint(){
   worker::start([]{device.smoothRows(1,120,device.pixels,edgeBelow);});
   device.smoothRows(120,239,edgeAbove,nullptr);
   worker::wait();
-  city::annotate(device,pos,dir);
-  city::turnBadge(device,pos,dir);
+  if(detay){
+    int next=-1;
+    if(city::pilot()){for(int i=0;i<6;i++)if(!(announced>>i&1)){next=i;break;}}
+    else next=city::targetSite;
+    city::detayPins(device,city::pilot()?announced:0,next,showF>.5f?showStop:-1,sceneClock());
+  }
+  if(!(detay&&showF>.5f)){
+    city::annotate(device,pos,dir);
+    city::turnBadge(device,pos,dir);
+  }
   drawLink();
   uint32_t t2=micros();
   panel::ready();
@@ -520,7 +548,7 @@ static void handleLine(char* js,const char* via){
     }
   }else if(!strcmp(t,"view")){
     char v[10];rovia::text(js,"v",v,sizeof v);
-    zoomIndex=!strcmp(v,"detay")?1:!strcmp(v,"genel")?2:!strcmp(v,"seyir")?3:0;
+    zoomIndex=!strcmp(v,"detay")?1:!strcmp(v,"genel")?2:!strcmp(v,"seyir")?3:!strcmp(v,"solen")?detayView:0;
     emit("{\"t\":\"ack\",\"for\":\"view\",\"v\":\"%s\"}",viewName());
   }else if(!strcmp(t,"go")){
     hold=false;paused=false;
@@ -537,6 +565,14 @@ static void handleLine(char* js,const char* via){
   }else if(!strcmp(t,"arrive")){
     float i=-1;rovia::number(js,"i",i);
     if(i>=0&&i<6){announced|=1<<int(i);arrivedStop=int(i);arrivedShow=true;arrivedAt=millis();}
+  }else if(!strcmp(t,"play")){
+    char n[48]={0};rovia::text(js,"name",n,sizeof n);audio::playName(n);
+  }else if(!strcmp(t,"stop")){
+    audio::post({0x12});
+  }else if(!strcmp(t,"vol")){
+    float v=70;rovia::number(js,"v",v);audio::post({0x13,uint8_t(constrain(int(v),0,100))});
+  }else if(!strcmp(t,"ls")){
+    audio::post({0x14});
   }else if(!strcmp(t,"tempo")){
     float v;if(rovia::number(js,"v",v))tempo=constrain(v,60,150);
   }else if(!strcmp(t,"bright")){
@@ -560,7 +596,8 @@ namespace rv {
 const BLEUUID serviceUuid("7a1e0001-5f3c-4b8e-9d2a-0c0f0a0b0001");
 const BLEUUID navUuid("7a1e0002-5f3c-4b8e-9d2a-0c0f0a0b0001");
 const BLEUUID buttonUuid("7a1e0003-5f3c-4b8e-9d2a-0c0f0a0b0001");
-BLECharacteristic navChar,buttonChar;
+const BLEUUID statusUuid("7a1e0004-5f3c-4b8e-9d2a-0c0f0a0b0001");  // v0.7: audio/file status
+BLECharacteristic navChar,buttonChar,statusChar;
 char name[16];
 struct Msg{uint8_t len;uint8_t data[200];};
 QueueHandle_t queue=nullptr;
@@ -568,11 +605,15 @@ void onWrite(BLECharacteristic& chr,const BLEConnInfo&){
   size_t len=0;
   const uint8_t* d=chr.getValue(&len);
   if(!d||!len)return;
+  // v0.7 files and narration go straight to the audio task (core 1).
+  if(d[0]>=0x0E&&d[0]<=0x14){audio::post(d,len);return;}
   Msg m;m.len=uint8_t(std::min(len,sizeof m.data));memcpy(m.data,d,m.len);
   xQueueSend(queue,&m,0);   // full queue: drop (pose comes again in a second)
 }
 bool begin(){
-  queue=xQueueCreate(24,sizeof(Msg));
+  // In PSRAM: internal RAM is kept for the Bluetooth controller (it fails to connect below ~10 KB).
+  queue=xQueueCreateWithCaps(24,sizeof(Msg),MALLOC_CAP_SPIRAM);
+  if(!queue)queue=xQueueCreate(24,sizeof(Msg));
   snprintf(name,sizeof name,"ROVIA-%04X",unsigned((ESP.getEfuseMac()>>32)&0xFFFF));
   if(!BLE.begin(name))return false;
   BLE.setMTU(185);
@@ -584,7 +625,8 @@ bool begin(){
   if(!service)return false;
   navChar=service.createCharacteristic(navUuid,BLEProperty::Write|BLEProperty::WriteNR,BLEPermission::WriteOpen);
   buttonChar=service.createCharacteristic(buttonUuid,BLEProperty::Notify,BLEPermission::None);
-  if(!navChar||!buttonChar)return false;
+  statusChar=service.createCharacteristic(statusUuid,BLEProperty::Notify,BLEPermission::None);
+  if(!navChar||!buttonChar||!statusChar)return false;
   navChar.onWrite(onWrite);
   if(!server.start())return false;
   BLEAdvertising adv=BLE.getAdvertising();
@@ -593,6 +635,7 @@ bool begin(){
   adv.setScanResponse(true);
   return bool(adv.start());
 }
+void sendStatus(const uint8_t* b,size_t n){if(linked&&statusChar)statusChar.notify(b,n);}
 void button(uint8_t code){
   if(linked&&buttonChar)buttonChar.notify(&code,1);
   Serial.printf("EV tx button %u\n",code);
@@ -609,7 +652,7 @@ inline void toCity(int16_t x,int16_t z,float& e,float& n){
 }
 // Route to the next stop, in our plane, with metres along it.
 constexpr int maxPts=322;
-float pts[maxPts][3];
+float (*pts)[3]=nullptr;   // allocated in setup(), PSRAM first
 int16_t rxX[maxPts],rxZ[maxPts];
 int rxCount=0,rxGot=0;int16_t rxStopX=0,rxStopZ=0;
 bool havePose=false;float poseE=0,poseN=0;
@@ -691,7 +734,9 @@ static void handleRovia(const rv::Msg& m){
     case 0x0C:
       if(len>=2&&d[1]<=2){theme=d[1]==2?0:d[1]==1?1:2;Serial.printf("EV rx theme %u\n",d[1]);}break;
     case 0x0D:
-      if(len>=2&&d[1]<=3){zoomIndex=d[1];Serial.printf("EV rx view %u\n",d[1]);}break;
+      if(len>=2&&d[1]<viewCount){zoomIndex=d[1];Serial.printf("EV rx view %u\n",d[1]);}break;
+    case 0x15:
+      if(len>=2){storyOn=d[1]!=0;storyAt=millis();Serial.printf("EV rx story %u\n",d[1]);}break;
     default: Serial.printf("EV rx unknown 0x%02x (%d B)\n",d[0],len);
   }
 }
@@ -700,6 +745,7 @@ static void pumpRovia(){
   while(xQueueReceive(rv::queue,&m,0)==pdTRUE)handleRovia(m);
 }
 void setup(){
+  Serial.printf("EV mem boot internal_free=%u largest=%u\n",unsigned(heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)),unsigned(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)));
   Serial.setTxBufferSize(4096);  // before begin; screenshots go out in big writes
   Serial.begin(115200);pinMode(0,INPUT_PULLUP);
   std::fill(device.pixels,device.pixels+240*240,city::rgb(0x112a40));
@@ -708,6 +754,12 @@ void setup(){
   city::printLabel(device,7,120,155,0xbadceb);
   panel::begin();
   device.index=city::buildIndex(city_data,city_end-city_data);
+  {
+    // The detailed map's index (78 KB) goes to PSRAM whatever its size.
+    heap_caps_malloc_extmem_enable(16);
+    device.indexDetay=city::buildIndex(detay_data,detay_end-detay_data);
+    heap_caps_malloc_extmem_enable(4096);
+  }
   worker::begin();
   Serial.printf("EV link ble %s %s\n",rv::begin()?"ready":"FAILED",rv::name);
   {
@@ -723,6 +775,11 @@ void setup(){
     Serial.printf("EV mem depth=%s internal_free=%u largest=%u after=%u\n",inPsram?"psram":"internal",
       unsigned(freeInt),unsigned(largest),unsigned(heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)));
   }
+  rv::pts=static_cast<float(*)[3]>(heap_caps_malloc(sizeof(float[3])*rv::maxPts,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT));
+  if(!rv::pts)rv::pts=static_cast<float(*)[3]>(malloc(sizeof(float[3])*rv::maxPts));
+  audio::notify=rv::sendStatus;
+  audio::begin();
+  Serial.printf("EV mem audio internal_free=%u psram_free=%u\n",unsigned(heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)),unsigned(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)));
   Serial.println("Map data (c) OpenStreetMap contributors, ODbL 1.0 | https://www.openstreetmap.org/copyright");
   Serial.println(motion::begin()?"QMI8658 OK":"IMU offline: fixed view");
   delay(1280);attachInterrupt(digitalPinToInterrupt(0),onButton,CHANGE);lastFrame=micros();
@@ -780,6 +837,13 @@ void loop(){
   }
   if(atEnd()&&source==demoWalk)paused=true;
   watchStops();
+  {
+    // Showcase while the stop's story plays: the walk is held there, the banner is up, or its narration sounds.
+    bool on=zoomIndex==detayView&&arrivedShow&&arrivedStop>=0&&(hold||audio::playing||millis()-arrivedAt<7000||(storyOn&&millis()-storyAt<240000));
+    if(on)showStop=arrivedStop;
+    showF+=((on?1.f:0.f)-showF)*fminf(1,dt*1.6f);
+    if(showF<.002f)showF=0;
+  }
   paint();
   static uint32_t stamp=millis(),frames=0;frames++;
   uint32_t elapsed=millis()-stamp;
