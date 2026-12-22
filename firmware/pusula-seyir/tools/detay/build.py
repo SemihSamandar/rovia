@@ -85,11 +85,11 @@ _ys = [q[1] for q in ROUTE]
 BOUNDS = (min(_xs) - 450, min(_ys) - 450, max(_xs) + 450, max(_ys) + 450)   # the card never sees farther
 
 
-def tri(n, a, b, c, col):
+def tri(n, a, b, c, col, lit=0):
     cx, cy = (a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3
     if not (BOUNDS[0] < cx < BOUNDS[2] and BOUNDS[1] < cy < BOUNDS[3]):
         return
-    passes[n].append((a, b, c, col if not isinstance(col, int) else rgb(col)))
+    passes[n].append((a, b, c, (col if not isinstance(col, int) else rgb(col)) + (lit,)))
 
 
 def ear_clip(p):
@@ -170,7 +170,7 @@ def flat(n, poly, h, col, grid=CELL):
             tri(n, (*t[0], h), (*t[1], h), (*t[2], h), col)
 
 
-def facing(n, pts, normal, col):
+def facing(n, pts, normal, col, lit=0):
     """Planar polygon in space, wound so that it faces `normal`."""
     if len(pts) < 3:
         return
@@ -185,7 +185,7 @@ def facing(n, pts, normal, col):
         cr = (e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0])
         if cr[0] * normal[0] + cr[1] * normal[1] + cr[2] * normal[2] < 0:
             B, C = C, B
-        tri(n, tuple(A), tuple(B), tuple(C), col)
+        tri(n, tuple(A), tuple(B), tuple(C), col, lit)
 
 
 def quad_out(n, a, b, z0, z1, col, off=0.0):
@@ -387,7 +387,7 @@ for l in MODELS:
             sh = [(q[0] + 0.30 * q[2], q[1] + 0.15 * q[2]) for q in pts]
             if abs(area(sh)) > 0.5:
                 flat(SHADOW, sh, 0.10, 0xc2c3bd, grid=0)
-        facing(LM_DECAL if f['d'] else LM_SOLID, pts, nrm, vivid(f['c']))
+        facing(LM_DECAL if f['d'] else LM_SOLID, pts, nrm, vivid(f['c']), f.get('w', 0))
         lm_faces += 1
 
 # ---- tiles ----
@@ -423,7 +423,7 @@ for n in sorted(passes):
             while start < len(group) and len(faces) < MAX_FACES and len(verts) <= MAX_VERTICES - 3:
                 q, col = group[start]
                 ids = [verts.setdefault(p, len(verts)) for p in q]
-                faces.append((*ids, *col, 0))
+                faces.append((*ids, *col))   # r, g, b, lit: Face.pad 1 = a lit window
                 start += 1
             vs = list(verts)
             xs = [v[0] for v in vs]

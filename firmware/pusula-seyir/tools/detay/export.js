@@ -19,7 +19,9 @@ const R=v=>Math.round(v*1000)/1000;
 const out=[];
 for(const l of api.LM){
   const faces=[];
-  const add=pt=>{for(const f of pt.faces)faces.push({p:f.p.map(q=>q.map(R)),n:f.n.map(R),c:api.faceColor(f,0),d:f.host!=null?1:0})};
+  const add=pt=>{for(const f of pt.faces)faces.push({p:f.p.map(q=>q.map(R)),n:f.n.map(R),c:api.faceColor(f,0),d:f.host!=null?1:0,
+    // a window with its light on: glows on the card's night theme
+    w:f.win!=null&&(f.seed%100)<f.win*100?1:0})};
   l.parts.forEach(add);
   for(const g of l.free)g.parts.forEach(add);
   out.push({name:l.name,faces});

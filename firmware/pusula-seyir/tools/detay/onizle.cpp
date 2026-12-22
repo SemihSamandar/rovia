@@ -12,24 +12,34 @@
 #include "../../src/detay_view.h"
 static city::Raster<240> dev;
 int main(int argc,char** argv){
-  FILE* f=fopen("data/istanbul-detay.bin","rb");if(!f)return 1;
-  fseek(f,0,SEEK_END);size_t n=ftell(f);rewind(f);
-  std::vector<unsigned char> mesh(n);if(fread(mesh.data(),1,n,f)!=n)return 2;fclose(f);
-  dev.indexDetay=city::buildIndex(mesh.data(),n);
+  // shot: metre,stop,show,turn,light,map (map 0 = detailed, 1 = plain map in the 3D chase view)
+  auto load=[](const char* name){
+    std::vector<unsigned char> m;FILE* f=fopen(name,"rb");if(!f)exit(1);
+    fseek(f,0,SEEK_END);size_t n=ftell(f);rewind(f);m.resize(n);if(fread(m.data(),1,n,f)!=n)exit(2);fclose(f);return m;};
+  std::vector<unsigned char> mesh=load("data/istanbul-detay.bin"),plain=load("data/istanbul-tiles.bin");
+  dev.indexDetay=city::buildIndex(mesh.data(),mesh.size());
+  dev.index=city::buildIndex(plain.data(),plain.size());
   std::vector<std::vector<float>> shots;
   for(char* tok=strtok(argv[2],";");tok;tok=strtok(nullptr,";")){
     std::vector<float> v;char* e=tok;
     while(*e){v.push_back(strtof(e,&e));if(*e==',')e++;}
-    v.resize(4);shots.push_back(v);
+    v.resize(6);shots.push_back(v);
   }
   int cols=std::min<int>(3,shots.size()),rows=(shots.size()+2)/3,S=2;
   std::vector<unsigned char> out(cols*240*S*rows*240*S*3);
   for(size_t i=0;i<shots.size();i++){
-    float s=shots[i][0];int stop=int(shots[i][1]);
-    city::detayCamera(dev,s,1,0,0,shots[i][2],stop,shots[i][3]);
-    dev.pen(0,240,0).scene(mesh.data(),n,s,1,0,2.f);
-    if(shots[i][2]>.5f)city::detayStory(dev,stop,1.3f);
-    city::detayPins(dev,0,stop,shots[i][2]>.5f?stop:-1,1);
+    float s=shots[i][0];int stop=int(shots[i][1]),light=int(shots[i][4]);
+    if(shots[i][5]>0){
+      dev.detay=false;dev.squash=.3f;dev.solidFrom=size_t(-1);
+      dev.cam.setupView(s,0,.31f,13.0f*.9f,18.3f*.9f,2*atanf(120/146.f),330,1,240);
+      dev.routeWidth=3.6f;dev.routeBehind=40;dev.lower=true;
+      dev.pen(0,240,0).scene(plain.data(),plain.size(),s,1,light,2.f);
+    }else{
+      city::detayCamera(dev,s,1,0,0,shots[i][2],stop,shots[i][3]);
+      dev.pen(0,240,0).scene(mesh.data(),mesh.size(),s,1,light,2.f);
+      if(shots[i][2]>.5f)city::detayStory(dev,stop,1.3f);
+      city::detayPins(dev,0,stop,shots[i][2]>.5f?stop:-1,1);
+    }
     for(int y=0;y<240*S;y++)for(int x=0;x<240*S;x++){
       unsigned c=dev.pixels[(y/S)*240+x/S];
       size_t o=(((i/3)*240*S+y)*cols*240*S+(i%3)*240*S+x)*3;

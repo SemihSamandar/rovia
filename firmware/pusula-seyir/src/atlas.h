@@ -195,6 +195,13 @@ inline Color shade(unsigned r,unsigned g,unsigned b,int light){
 }
 // Stop pins and showcase targets of the detailed map ("detay", data/istanbul-detay.bin).
 #include "detay.h"
+// The detailed map's tiles carry strong colours of their own, so its night is one
+// even blue dusk over everything; windows marked lit (Face.pad) glow warm.
+inline Color shadeDetay(unsigned r,unsigned g,unsigned b,unsigned lit,int light){
+  if(light!=1)return shade(r,g,b,light);
+  if(lit)return rgb(0xffc56e);
+  return rgb(((r*30/100+6)<<16)|((g*34/100+10)<<8)|(b*42/100+30));
+}
 // Sky (zenith, horizon) per light theme; the horizon colour is also the haze.
 inline void skyColors(int light,unsigned& zenith,unsigned& horizon){
   if(light==1){zenith=0x0a1626;horizon=0x2a4660;}
@@ -360,10 +367,13 @@ struct Pen{
       auto ff=reinterpret_cast<const Face*>(vv+p.nv);
       // The stop models of the detailed map always stand at full height.
       const bool low=r.lower&&next<=r.solidFrom;
-      if(low){
-        // Chase view, as in the browser simulator: buildings near the camera
-        // and in the corridor between it and the walker sink smoothly, so the
-        // walker and the route stay in view. Per vertex: ground stays put.
+      // Most tiles are far from every stop: one multiply per vertex there.
+      const bool tall=low&&nearStop((bx0+bx1)*.05f,(by0+by1)*.05f,hypotf(bx1-bx0,by1-by0)*.05f);
+      if(low&&!tall){
+        const float q=r.squash*.05f;
+        for(int j=0;j<p.nv;j++)projected[j]=cam.project(vv[j].x*.1f,vv[j].y*.1f,vv[j].z*q);
+      }else if(low){
+        // Around a stop: its buildings keep their height (see lowered).
         for(int j=0;j<p.nv;j++){
           float x=vv[j].x*.1f,y=vv[j].y*.1f;
           projected[j]=cam.project(x,y,lowered(x,y,vv[j].z*.05f));
@@ -379,7 +389,7 @@ struct Pen{
       for(int j=0;j<p.nf;j++){
         const Face& f=ff[j];
         const V &A=projected[f.a],&B=projected[f.b],&C=projected[f.c];
-        Color col=shade(f.red,f.green,f.blue,light);
+        Color col=r.detay?shadeDetay(f.red,f.green,f.blue,f.pad,light):shade(f.red,f.green,f.blue,light);
         if(A.z<0||B.z<0||C.z<0){
           auto w=[&](int i){float x=vv[i].x*.1f,y=vv[i].y*.1f,h=vv[i].z*.05f;
                             return cam.view(x,y,low?lowered(x,y,h):h);};
@@ -392,21 +402,39 @@ struct Pen{
       }
     }
   }
-  // Height of a building vertex in the chase view (see scene).
-  static constexpr float Lside0=6,Lside=24,Lfwd0=12,Lfwd=42,Lnear=30;
+  // Low-rise city of the 3D chase view: every ordinary building stands at
+  // r.squash of its height, the same from every side, so the walker and the
+  // route stay in view and nothing bends or sinks while walking past. The
+  // stops keep their full height: {east, north, radius} of what stands there.
+  static constexpr float keepTall[4][3]={{4.5f,58.2f,100},{-267.3f,801.9f,72},{-657,981,78},{-486.6f,1958.4f,22}};
+  static constexpr float keepFade=20;
+  static bool nearStop(float x,float y,float rad){
+    for(auto& k:keepTall){float dx=x-k[0],dy=y-k[1],R=k[2]+keepFade+rad;if(dx*dx+dy*dy<R*R)return true;}
+    return false;
+  }
   CITY_HOT float lowered(float x,float y,float h) const {
     if(h<=0)return h;
+    float full=0;
+    for(auto& k:keepTall){
+      float dx=x-k[0],dy=y-k[1],d2=dx*dx+dy*dy,R=k[2]+keepFade;
+      if(d2<R*R)full=std::max(full,clamp((R-sqrtf(d2))*(1/keepFade),0,1));
+    }
+    return h*(r.squash+(1-r.squash)*full);
+  }
+  // The next stretch of the route as a thin line over everything: where a tall
+  // stop model stands between the camera and the walker, the way on still shows.
+  void ghost(float s,int dir){
     const Camera& cam=r.cam;
-    float dx=x-cam.x,dy=y-cam.y,fwd=dx*cam.sn+dy*cam.cs,side=fabsf(dx*cam.cs-dy*cam.sn);
-    // Istanbul's streets are far narrower than the simulator's, so the
-    // corridor is wider here and every building a little lower (.8).
-    h*=r.squash;
-    if(fwd>=Lfwd||side>=Lside)return h;
-    auto ease=[](float t){t=clamp(t,0,1);return t*t*(3-2*t);};
-    float k=std::max(ease((side-Lside0)*(1/(Lside-Lside0))),ease((fwd-Lfwd0)*(1/(Lfwd-Lfwd0))));
-    float d2=dx*dx+dy*dy;
-    if(d2<Lnear*Lnear)k*=.3f+.7f*ease((sqrtf(d2)-4)*(1/(Lnear-4)));
-    return h*k;
+    V prev;bool have=false;
+    Color c=rgb(0x63dcff);
+    for(float d=0;d<=120;d+=4){
+      float v=s+d*dir;
+      if(v<0||v>length)break;
+      V p=place(v),q=cam.project(p.x,p.y,.7f);
+      if(q.z<=0||q.x<-N||q.x>2*N||q.y<-N||q.y>2*N){have=false;continue;}
+      if(have)stroke(prev,q,1.1f*N/240,c);
+      prev=q;have=true;
+    }
   }
   // Perspective route: a ribbon on the ground, hidden by buildings like any
   // other surface, with white chevrons moving along it.
@@ -527,7 +555,7 @@ struct Pen{
   // Everything after the camera setup for this band: map, route and arrow.
   void scene(const unsigned char* bytes,size_t size,float s,int dir,int light,float time){
     map(bytes,size,light);
-    if(r.cam.persp)ribbon(s,dir,time);
+    if(r.cam.persp){ribbon(s,dir,time);ghost(s,dir);}
     routeLine(s,dir);pointer(s,dir,time);
   }
 };
@@ -545,8 +573,8 @@ struct Raster{
   bool cullBack=true;
   std::vector<PatchRef> index;
   float routeWidth=2.4f,routeBehind=0;  // perspective ribbon, metres
-  bool lower=false;  // seyir view: lower the buildings between the camera and the walker
-  float squash=.8f;  // ... and all buildings by this factor
+  bool lower=false;  // seyir view: low-rise city, see Pen::lowered
+  float squash=.3f;  // ... ordinary buildings stand at this part of their height
   // Detailed map (data/istanbul-detay.bin): its own tile index. Tiles from
   // solidFrom on are the stop models, which are never lowered.
   std::vector<PatchRef> indexDetay;

@@ -45,8 +45,10 @@ export enum CardView {
   Solen = 4,
 }
 
-/** Kart haritası seçimi (harita seçim ekranı): mevcut harita ya da detaylı "Şölen" haritası. */
+/** Kart haritası seçimi (harita seçim ekranı): mevcut 3B harita ya da düz, renkli "8-bit" harita (View Solen). */
 export type MapStyle = 'normal' | 'solen';
+/** Kart haritasının ışığı: saate göre (auto), hep gündüz ya da hep gece (0x0C Theme). */
+export type MapLight = 'auto' | 'day' | 'night';
 
 export function encodeView(view: CardView): string {
   return toBase64([MsgType.View, view]);

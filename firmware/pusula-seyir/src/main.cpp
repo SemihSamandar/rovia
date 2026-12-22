@@ -239,7 +239,7 @@ void wait(){ulTaskNotifyTake(pdTRUE,portMAX_DELAY);}
 }
 static float pos=0,tempo=108,sceneTime=0,goal=0;
 static bool paused=false,measured=false;
-static int theme=0,zoomIndex=0,dir=1;
+static int theme=0,zoomIndex=3,dir=1;   // starts in the 3D chase view
 static uint32_t lastFrame=0;
 // Walk and detail views: camera this much closer than the original framing.
 static constexpr float closer=.82f;
@@ -353,7 +353,10 @@ static void handleAction(WalkButton::Action a){
   if(a==WalkButton::pause&&hold){hold=false;return;}
   switch(a){
     case WalkButton::pause:toggle();break;
-    case WalkButton::zoom:changeZoom();break;
+    // Double press: the two maps, 3D chase view and the flat "8-bit" map.
+    case WalkButton::zoom:
+      zoomIndex=zoomIndex==detayView?3:detayView;
+      Serial.println(zoomIndex==3?"View: seyir (3D)":"View: solen (8-bit map)");break;
     case WalkButton::next:nextScene();break;
     case WalkButton::sensor:sensorMode();break;
     default:break;
@@ -454,14 +457,14 @@ static void drawLink(){
 static void paint(){
   uint32_t t0=micros();
   const bool detay=zoomIndex==detayView;
-  device.detay=detay;device.squash=.8f;device.solidFrom=size_t(-1);
+  device.detay=detay;device.squash=.3f;device.solidFrom=size_t(-1);
   if(detay){
     // Detailed map: chase camera; while a stop's story plays it orbits the stop's model.
     city::detayCamera(device,pos,dir,motion::roll,motion::pitch,showF,showStop,(millis()-arrivedAt)*.001f);
   }else if(zoomIndex==3){
     // "Seyir" view, the chase camera of Seyir.html (work/Map "Sürüş"): 13 m up
     // and 18.3 m behind the walker, pitched 0.31 rad down, 146 px focal length.
-    // Buildings between camera and walker sink so the route stays in view.
+    // Ordinary buildings stand low all over the city, so the route stays in view.
     constexpr float z=.9f;
     device.cam.setupView(pos,motion::roll*.21f,.31f+motion::pitch*.14f,13.0f*z,18.3f*z,2*atanf(120/146.f),330,dir,240);
     device.routeWidth=3.6f;device.routeBehind=40;device.lower=true;
