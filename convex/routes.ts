@@ -2,7 +2,7 @@ import { ConvexError, v } from 'convex/values';
 import { action } from './_generated/server';
 import { AREAS } from '../src/data/areas';
 import { POIS } from '../src/data/pois';
-import { MAX_TRIP_DAYS } from '../src/lib/types';
+import { INTERESTS, MAX_TRIP_DAYS, matchesInterest } from '../src/lib/types';
 
 /**
  * Yapay zekâ ile rota: OpenRouter'a mekân listesini ve kullanıcı tercihlerini
@@ -26,14 +26,7 @@ const LANG_NAMES = {
 } as const;
 
 const lang = v.union(...(Object.keys(LANG_NAMES) as (keyof typeof LANG_NAMES)[]).map((l) => v.literal(l)));
-const interest = v.union(
-  v.literal('history'),
-  v.literal('architecture'),
-  v.literal('food'),
-  v.literal('museum'),
-  v.literal('market'),
-  v.literal('nature'),
-);
+const interest = v.union(...INTERESTS.map((i) => v.literal(i)));
 
 const dayResult = v.object({ title: v.string(), summary: v.string(), stopIds: v.array(v.string()) });
 
@@ -87,7 +80,7 @@ export const generate = action({
       lng: p.lng,
       open: `${hhmm(p.opens)}-${hhmm(p.closes)}`,
       visitMin: p.visitMin,
-      ...(args.interests.includes(p.category) ? { matchesInterest: true } : {}),
+      ...(matchesInterest(p, args.interests) ? { matchesInterest: true } : {}),
       ...(p.sofra ? { foodStop: true } : {}),
       ...(p.bookable ? { ticketed: true } : {}),
     }));
@@ -99,7 +92,7 @@ export const generate = action({
       'Every day starts at 09:00 from the start point and should end by 19:00; walking speed is about 4.5 km/h.',
       'Each stop must be open when the traveler arrives and stay open for its visitMin.',
       'Keep each day geographically compact to minimize walking; order stops along a sensible path.',
-      `The traveler chose these interests: ${args.interests.join(', ') || 'none'}. Places with matchesInterest: true are in those categories.`,
+      `The traveler chose these interests: ${args.interests.join(', ') || 'none'}. Places with matchesInterest: true fit those interests (by main category or a tag).`,
       '- Pick stops with matchesInterest: true. Use a place without it only when no unused matching place fits the day.',
       '- Spread the chosen interests across each day instead of using only one category.',
       '- Give each day a title that reflects the interests it covers.',

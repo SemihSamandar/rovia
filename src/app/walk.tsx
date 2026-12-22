@@ -111,12 +111,24 @@ export default function WalkScreen() {
     setIndex((i) => i + 1);
   }, [storyEnded]);
 
+  // Elle "Geç": demoda yürüyüş sıradaki durağın DEMO_SKIP_M yakınından başlar.
+  // Değer, bu atlamanın geçerli olduğu durağın sırası.
+  const skipTo = useRef<number | null>(null);
+  const skip = useCallback(() => {
+    stopNarration();
+    setIndex((i) => {
+      skipTo.current = i + 1;
+      return i + 1;
+    });
+  }, []);
+
   const onButton = useCallback(
     (e: ButtonEvent) => {
-      if (e === 'skip' || e === 'confirm') next();
+      if (e === 'skip') skip();
+      if (e === 'confirm') next();
       if (e === 'pause') setPaused((p) => !p);
     },
-    [next],
+    [next, skip],
   );
 
   // Konum izleme
@@ -283,8 +295,9 @@ export default function WalkScreen() {
         }
       });
     }
-    // Duraklar arasını yürüyerek bekletme: durağa DEMO_START_M'den uzaksan oraya atla.
-    along = Math.max(along, total - DEMO_START_M);
+    // Duraklar arasını yürüyerek bekletme: durağa DEMO_START_M'den uzaksan oraya atla;
+    // elle geçildiyse durağın DEMO_SKIP_M yakınına.
+    along = Math.max(along, total - (skipTo.current === index ? DEMO_SKIP_M : DEMO_START_M));
     let waited = 0;
     const id = setInterval(() => {
       if (along >= total) {
@@ -306,7 +319,7 @@ export default function WalkScreen() {
       if (seg > 0.5) setHeading(bearing(a, b));
     }, 1000);
     return () => clearInterval(id);
-  }, [demo, demoLine, next]);
+  }, [demo, demoLine, next, index]);
 
   const toggleDemo = () => {
     if (demo) {
@@ -391,7 +404,7 @@ export default function WalkScreen() {
     if (d !== null && d <= STORY_RADIUS_M) return;
     // Süre plandaki yürüme süresi (rota ekranında görünenle aynı).
     const text = nextStopLine(target, lang, { last: index === stops.length - 1, walkMin: stops[index]?.walkMin });
-    narrate({ text, language: contentSpeech(profile.lang) }).then(() =>
+    narrate({ audio: stops[index]?.announce, text, language: contentSpeech(profile.lang) }).then(() =>
       logCompass('info', `sıradaki durak duyuruldu: ${target.name[lang]}`),
     );
   }, [index, target, paused, lang, profile.lang, stops]);
@@ -516,7 +529,7 @@ export default function WalkScreen() {
           <Button label={paused ? t.resume : t.pause} onPress={() => setPaused((p) => !p)} variant="ghost" />
         </View>
         <View style={{ flex: 1 }}>
-          <Button label={t.skip} onPress={next} variant="ghost" />
+          <Button label={t.skip} onPress={skip} variant="ghost" />
         </View>
       </View>
       {target.sofra && <Button label={t.sofra} onPress={() => router.push('/sofra')} />}
@@ -560,6 +573,8 @@ const MAP_LABEL: Record<'title' | 'normal' | 'solen', Record<'tr' | 'en', string
 const DEMO_SPEED = 2.5;
 /** Demo, her durağa bundan uzaksan (ilk durak dahil) durağın bu kadar uzağından başlar (metre). */
 const DEMO_START_M = 300;
+/** Demoda elle "Geç"e basınca yürüyüş sıradaki durağın bu kadar yakınından başlar (metre). */
+const DEMO_SKIP_M = 60;
 /** Her durakta anlatım bu mesafeye girince başlar (durak verisindeki storyRadius yerine, tek sabit). */
 const STORY_RADIUS_M = 50;
 

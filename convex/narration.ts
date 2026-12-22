@@ -2,7 +2,8 @@ import { ConvexError, v } from 'convex/values';
 import { internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { action, internalMutation, internalQuery, type ActionCtx } from './_generated/server';
-import { storyFor, type Season } from '../src/data/narration';
+import { nextStopText, storyFor, type Season } from '../src/data/narration';
+import { chatJson } from './openrouter';
 import { POIS } from '../src/data/pois';
 
 /**
@@ -15,16 +16,24 @@ import { POIS } from '../src/data/pois';
  */
 
 /**
- * Deneme süresinde ucuz model: MAI-Voice-2.1-Flash, 1.000 karakter ≈ $0.015, mp3, yerli Türkçe ses.
- * Daha ifadeli ses için: OPENROUTER_TTS_MODEL=elevenlabs/eleven-v3, OPENROUTER_TTS_VOICE=george
- * (≈ $0.08 / 1.000 karakter).
+ * ElevenLabs Eleven v4: en ifadeli model, 90+ dil, 1.000 karakter ≈ $0.08, mp3.
+ * Sesleri çok dilli (Türkçeye özel ses yok); dil `language_code` ile açıkça verilir.
+ * Ucuz seçenek: OPENROUTER_TTS_MODEL=microsoft/mai-voice-2.1-flash ve
+ * OPENROUTER_TTS_VOICE_TR=tr-TR-Aydin:MAI-Voice-2.1-Flash (≈ $0.015 / 1.000 karakter, yerli Türkçe ses).
  */
-const DEFAULT_TTS_MODEL = 'microsoft/mai-voice-2.1-flash';
-/** MAI sesleri dile bağlı ("tr-TR-…"); dile göre ayrı ses. */
+const DEFAULT_TTS_MODEL = 'elevenlabs/eleven-v4';
+/** Sıcak, samimi anlatıcı tonlu kadın sesi; iki dilde de aynı ses. */
 const DEFAULT_TTS_VOICES = {
-  tr: 'tr-TR-Aydin:MAI-Voice-2.1-Flash',
-  en: 'en-US-Grant:MAI-Voice-2.1-Flash',
+  tr: 'matilda',
+  en: 'matilda',
 } as const;
+/**
+ * ElevenLabs metindeki köşeli parantezli ses etiketleriyle ([warmly], [excited] …) duygu katar.
+ * Etiketleri seslendirmeden önce bir sohbet modeli ekler; sürüm değişince önbellek yenilenir.
+ */
+const AUDIO_TAGS_VERSION = 'tags1';
+/** Etiketleme isteği başına en fazla metin (çıktı uzunluğu sınırı için). */
+const TAG_BATCH = 6;
 const TIMEOUT_MS = 90_000;
 const CONCURRENCY = 5;
 /** Bir istekte en fazla durak: 5 gün × 5 durak, biraz pay. */
@@ -98,22 +107,24 @@ export async function synthesize(
     process.env.OPENROUTER_TTS_VOICE ||
     DEFAULT_TTS_VOICES[lang];
 
-  const jobs = await Promise.all(
-    items.map(async (it) => ({ ...it, key: await sha256(`${model}|${voice}|${lang}|${it.text}`) })),
-  );
+  const tagged = model.startsWith('elevenlabs/');
+  const keyBase = `${model}|${voice}|${lang}|${tagged ? AUDIO_TAGS_VERSION : ''}`;
+  const jobs = await Promise.all(items.map(async (it) => ({ ...it, key: await sha256(`${keyBase}|${it.text}`) })));
   const urls = new Map<string, string>();
   for (const c of await ctx.runQuery(internal.narration.cached, { keys: [...new Set(jobs.map((j) => j.key))] })) {
     urls.set(c.key, c.url);
   }
 
   const missing = [...new Map(jobs.filter((j) => !urls.has(j.key)).map((j) => [j.key, j])).values()];
+  // Yalnızca seslendirilecek (önbellekte olmayan) metinlere duygu etiketi eklenir.
+  const spoken = tagged ? await addAudioTags(lang, missing) : new Map<string, string>();
   const stored: { key: string; storageId: Id<'_storage'> }[] = [];
   let next = 0;
   const worker = async () => {
     while (next < missing.length) {
       const job = missing[next++];
       try {
-        const audio = await speak(apiKey, model, voice, job.text);
+        const audio = await speak(apiKey, model, voice, lang, spoken.get(job.key) ?? job.text);
         stored.push({ key: job.key, storageId: await ctx.storage.store(audio) });
       } catch (e) {
         // Tek metnin sesi alınamazsa ötekiler sürer; uygulama orada cihaz sesine düşer.
@@ -162,7 +173,97 @@ export const prepare = action({
   },
 });
 
-async function speak(apiKey: string, model: string, voice: string, input: string): Promise<Blob> {
+/**
+ * Duraklar arası kısa duyurular ("Sıradaki durağımız …"): rota hazırlanırken anlatımlarla
+ * aynı sesle seslendirilir; uygulama yürüyüşte bu dosyayı çalar. Metin sunucuda kurulur.
+ */
+export const announce = action({
+  args: {
+    lang: v.union(v.literal('tr'), v.literal('en')),
+    items: v.array(v.object({ id: v.string(), name: v.string(), last: v.boolean(), walkMin: v.number() })),
+  },
+  returns: v.array(v.object({ id: v.string(), url: v.string() })),
+  handler: async (ctx, args) => {
+    if (!(await ctx.auth.getUserIdentity())) throw new ConvexError('unauthenticated');
+    const jobs = args.items.slice(0, MAX_ITEMS).map((it) => ({
+      id: it.id,
+      text: nextStopText(it.name.trim().slice(0, 80), args.lang, {
+        last: it.last,
+        walkMin: Math.min(240, Math.max(0, it.walkMin)),
+      }),
+    }));
+    const urls = await synthesize(ctx, args.lang, jobs);
+    return jobs.flatMap((j) => {
+      const url = urls.get(j.id);
+      return url ? [{ id: j.id, url }] : [];
+    });
+  },
+});
+
+const TAGS_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['items'],
+  properties: {
+    items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['key', 'text'],
+        properties: { key: { type: 'string' }, text: { type: 'string' } },
+      },
+    },
+  },
+};
+
+/** Etiketleri atınca metin aynı kalmalı: model kelime değiştirdiyse etiketli hâli kullanılmaz. */
+const plain = (t: string) => t.replace(/\[[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim();
+
+/**
+ * Metinlere ElevenLabs ses etiketleri ekler (anahtar → etiketli metin). Başarısız olan ya da
+ * metni bozan sonuçlar haritada yer almaz; o metin etiketsiz seslendirilir.
+ */
+async function addAudioTags(lang: 'tr' | 'en', jobs: { key: string; text: string }[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const language = lang === 'tr' ? 'Turkish' : 'English';
+  const system = [
+    `You direct a warm, expressive ${language} female tour guide narrating to a traveler on a walk in Istanbul.`,
+    'Insert ElevenLabs inline audio tags into each text so the voice carries real emotion: warmth, wonder, curiosity, gentle humor, nostalgia.',
+    'Tags are short English words in square brackets placed right before the words they color, e.g. [warmly], [excited], [curious], [softly], [awed], [smiling], [playfully], [nostalgic], [whispers], [short pause].',
+    'Use about one tag every one or two sentences; a single short sentence gets one tag. Match each tag to the meaning of the sentence.',
+    'NEVER change, add, remove, translate or reorder any word or punctuation of the original text. Only insert tags.',
+    'Return every item with its key unchanged.',
+  ].join('\n');
+  const batches: { key: string; text: string }[][] = [];
+  for (let i = 0; i < jobs.length; i += TAG_BATCH) batches.push(jobs.slice(i, i + TAG_BATCH));
+  await Promise.all(
+    batches.map(async (batch) => {
+      try {
+        const chars = batch.reduce((n, j) => n + j.text.length, 0);
+        const { json } = await chatJson({
+          system,
+          user: JSON.stringify({ items: batch.map((j) => ({ key: j.key, text: j.text })) }),
+          name: 'audio_tags',
+          schema: TAGS_SCHEMA,
+          maxTokens: Math.min(16000, Math.ceil(chars / 2) + 1500),
+          timeoutMs: 90_000,
+        });
+        const items = (json as { items?: { key?: unknown; text?: unknown }[] }).items ?? [];
+        for (const it of items) {
+          const job = batch.find((j) => j.key === it.key);
+          if (job && typeof it.text === 'string' && plain(it.text) === plain(job.text)) out.set(job.key, it.text);
+        }
+      } catch (e) {
+        console.error('Ses etiketleri eklenemedi', String(e).slice(0, 300));
+      }
+    }),
+  );
+  if (jobs.length) console.log(`Ses etiketleri: ${out.size}/${jobs.length}`, [...out.values()][0]?.slice(0, 200) ?? '');
+  return out;
+}
+
+async function speak(apiKey: string, model: string, voice: string, lang: 'tr' | 'en', input: string): Promise<Blob> {
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
   try {
@@ -170,7 +271,14 @@ async function speak(apiKey: string, model: string, voice: string, input: string
       method: 'POST',
       signal: abort.signal,
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', 'X-Title': 'SOFRAM' },
-      body: JSON.stringify({ model, input, voice, response_format: 'mp3' }),
+      body: JSON.stringify({
+        model,
+        input,
+        voice,
+        response_format: 'mp3',
+        // ElevenLabs dili metinden tahmin eder; Türkçe anlatımda aksan şaşmasın diye açıkça ver.
+        ...(model.startsWith('elevenlabs/') ? { provider: { options: { elevenlabs: { language_code: lang } } } } : {}),
+      }),
     });
     if (!res.ok) throw new Error(`openrouter-tts-${res.status}: ${(await res.text()).slice(0, 300)}`);
     const bytes = await res.arrayBuffer();

@@ -3,7 +3,7 @@ import { findArea } from '../data/areas';
 import { POIS } from '../data/pois';
 import { convexClient } from './convexClient';
 import { discoverPlaces, nearCurated } from './discover';
-import { prepareDiscoveredNarration, prepareNarration } from './narrationAudio';
+import { prepareAnnouncements, prepareDiscoveredNarration, prepareNarration, pruneNarration } from './narrationAudio';
 import { planner, scheduleDay } from './planner';
 import type { DayPlan, Poi, Profile } from './types';
 
@@ -23,21 +23,39 @@ export async function planTrip(profile: Profile, label?: string): Promise<{ plan
   if (!nearCurated(start)) {
     const pois = await discoverPlaces(profile, start, label);
     const plan = await planner.plan(profile, pois, start);
+    let voiced = plan;
     try {
-      return { plan: await prepareDiscoveredNarration(plan, profile), source: 'ai' };
+      voiced = await prepareDiscoveredNarration(plan, profile);
     } catch (e) {
       console.warn('Anlatım hazırlanamadı, kısa özetler cihaz sesiyle okunacak:', e);
-      return { plan, source: 'ai' };
     }
+    return { plan: await withAnnouncements(voiced, profile), source: 'ai' };
   }
 
   const { plan, source } = await planStops(profile);
+  let voiced = plan;
   try {
-    return { plan: await prepareNarration(plan, profile), source };
+    voiced = await prepareNarration(plan, profile);
   } catch (e) {
     console.warn('Seslendirilmiş anlatım hazırlanamadı, cihaz sesi kullanılacak:', e);
-    return { plan, source };
   }
+  return { plan: await withAnnouncements(voiced, profile), source };
+}
+
+/** Duyuruları ekler (olmazsa cihaz sesi okur) ve eski rotaların seslerini temizler. */
+async function withAnnouncements(plan: DayPlan[], profile: Profile): Promise<DayPlan[]> {
+  let out = plan;
+  try {
+    out = await prepareAnnouncements(plan, profile);
+  } catch (e) {
+    console.warn('Duyurular seslendirilemedi, cihaz sesi okuyacak:', e);
+  }
+  try {
+    pruneNarration(out);
+  } catch {
+    // önemsiz
+  }
+  return out;
 }
 
 /**

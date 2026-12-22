@@ -145,7 +145,11 @@ export function storyFor(
  * Sıradaki durağımız Yeni Cami." Süre plandaki yürüme süresi (bilinmiyorsa söylenmez).
  */
 export function nextStopLine(poi: Poi, lang: ContentLang, opts: { last: boolean; walkMin?: number }): string {
-  const name = poi.name[lang];
+  return nextStopText(poi.name[lang], lang, opts);
+}
+
+/** Duyuru metni yalnızca durağın adıyla (sunucu, seslendirirken durağı bilmeyebilir). */
+export function nextStopText(name: string, lang: ContentLang, opts: { last: boolean; walkMin?: number }): string {
   const min = opts.walkMin && opts.walkMin > 0 ? Math.round(opts.walkMin) : null;
   if (lang === 'tr') {
     const walk = min ? `Şimdi yaklaşık ${min} dakikalık bir yürüyüşümüz var. ` : '';

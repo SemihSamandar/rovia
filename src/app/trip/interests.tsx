@@ -1,22 +1,22 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { ART_GRID, ArtTile } from '../../components/ArtTile';
-import { CATEGORY_IMAGES } from '../../components/categoryImages';
+import { ART_GRID } from '../../components/ArtTile';
+import { InterestTile } from '../../components/InterestTile';
 import { StepScreen, TRIP_STEPS } from '../../components/StepScreen';
-import { INTEREST_LABELS } from '../../i18n/strings';
-import type { Interest } from '../../lib/types';
+import { INTEREST_TEXT } from '../../i18n/interests';
+import { INTERESTS, type Interest } from '../../lib/types';
 import { useApp } from '../../state/AppState';
-
-const ALL: Interest[] = ['history', 'architecture', 'museum', 'food', 'market', 'nature'];
 
 /**
  * Adım 2 — İlgi alanları; ardından kalınan semt seçilir.
- * Her kartta kategorinin minyatür görseli ve adı; seçim tik yerine çerçeveyle gösterilir.
+ * On iki kategori iki sütunlu ızgarada kare kutular: büyük ikon ve ad;
+ * seçilen kutu bordoya döner.
  */
 export default function TripInterestsStep() {
   const { t, profile, setProfile } = useApp();
   const [interests, setInterests] = useState<Interest[]>(profile.interests);
+  const text = INTEREST_TEXT[profile.lang];
 
   const toggle = (i: Interest) => setInterests((cur) => (cur.includes(i) ? cur.filter((x) => x !== i) : [...cur, i]));
 
@@ -30,16 +30,16 @@ export default function TripInterestsStep() {
       step={2}
       total={TRIP_STEPS}
       title={t.interestsTitle}
+      hint={t.interestsHint}
       nextDisabled={interests.length === 0}
       onNext={submit}
     >
       <View style={ART_GRID}>
-        {ALL.map((id) => (
-          <ArtTile
+        {INTERESTS.map((id) => (
+          <InterestTile
             key={id}
-            role="checkbox"
-            image={CATEGORY_IMAGES[id]}
-            label={INTEREST_LABELS[profile.lang][id]}
+            id={id}
+            label={text.label[id]}
             active={interests.includes(id)}
             onPress={() => toggle(id)}
           />
