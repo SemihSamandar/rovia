@@ -9,8 +9,8 @@ import { useApp } from '../state/AppState';
 /**
  * Harita seçimi: Pusula kartının çizeceği harita.
  * - Normal: kartın mevcut haritası (açık renkler, Seyir ve yukarıdan yürüyüş görünümleri).
- * - Şölen: detaylı harita. Gün batımı, özenle modellenmiş duraklar, Haliç'te vapurlar,
- *   köprüde balıkçılar; durakta anlatım boyunca kamera yapının etrafında döner.
+ * - Şölen: sade, düz zemin üzerinde net güzergâh; yalnız duraklar özenle modellenmiş 3B
+ *   yapılar. Haliç'te vapurlar, köprüde balıkçılar; durakta kamera yapının etrafında döner.
  * Seçim cihazda saklanır; yürüyüş ekranı karta `0x0D View` ile bildirir.
  */
 export default function MapStyleScreen() {
@@ -72,8 +72,8 @@ const CHOICES: {
     image: require('../../assets/map-normal.png'),
     name: { tr: 'Normal harita', en: 'Standard map' },
     about: {
-      tr: 'Açık renkli sade harita. Seyir (arkadan takip) ve yukarıdan yürüyüş görünümleri.',
-      en: 'Light, plain map. Chase and top-down walking views.',
+      tr: 'Bütün binalar 3B. Seyir (arkadan takip) ve yukarıdan yürüyüş görünümleri.',
+      en: 'Every building in 3D. Chase and top-down walking views.',
     },
   },
   {
@@ -81,8 +81,8 @@ const CHOICES: {
     image: require('../../assets/map-solen.png'),
     name: { tr: 'Şölen haritası', en: 'Showcase map' },
     about: {
-      tr: 'Gün batımı renkleri ve özenle modellenmiş duraklar: Ayasofya, Yeni Cami, Galata Köprüsü’nde balıkçılar, Haliç’te vapurlar. Durakta kamera yapının etrafında döner.',
-      en: 'Sunset colours and carefully modelled stops: Hagia Sophia, the New Mosque, anglers on Galata Bridge, ferries on the Golden Horn. At a stop the camera circles the building.',
+      tr: 'Düz, sade zeminde net güzergâh; yalnız duraklar 3B ve özenle modellenmiş: Ayasofya, Yeni Cami, Galata Köprüsü’nde balıkçılar, Haliç’te vapurlar. Durakta kamera yapının etrafında döner.',
+      en: 'A clear route on flat, plain ground; only the stops rise in 3D, carefully modelled: Hagia Sophia, the New Mosque, anglers on Galata Bridge, ferries on the Golden Horn. At a stop the camera circles the building.',
     },
   },
 ];

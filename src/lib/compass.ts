@@ -34,8 +34,8 @@ export enum MsgType {
 /**
  * Kartın harita görünümü (0x0D, v0.6). Pusula–Seyir firmware'i Tarihi Yarımada'yı 3B çizer:
  * Seyir = Seyir.html takip kamerası (arkadan, sokak hizasında); Walk/Detail/Overview = yukarıdan.
- * Solen (v0.8) = detaylı harita: gün batımı, özenle modellenmiş duraklar, durakta yapının
- * etrafında dönen kamera. Eski firmware bu değeri yok sayar ve önceki görünümde kalır.
+ * Solen (v0.8) = düz zeminde net güzergâh, yalnız duraklar özenle modellenmiş 3B yapılar,
+ * durakta yapının etrafında dönen kamera. Eski firmware bu değeri yok sayar ve önceki görünümde kalır.
  */
 export enum CardView {
   Walk = 0,

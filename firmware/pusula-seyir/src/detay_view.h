@@ -1,5 +1,6 @@
 #pragma once
-// Detailed map ("detay") view: the chase camera of the Seyir demo, the slow
+// Detailed map ("detay") view: plain light ground with flat building plots and
+// the six stops as detailed models. The chase camera of the Seyir demo, the slow
 // orbit around a stop's model while its story plays, and the stop pins.
 namespace city {
 inline float easeStep(float t){t=clamp(t,0,1);return t*t*(3-2*t);}
@@ -19,7 +20,8 @@ template<int N> void detayCamera(Raster<N>& r,float s,int dir,float roll,float p
     x+=(ox-x)*f;y+=(oy-y)*f;alt+=(oalt-alt)*f;a+=d*f;angle+=(oang-angle)*f;
   }
   r.cam.setupPose(x,y,alt,a,angle,2*atanf(120/146.f),330,N,loc);
-  r.routeWidth=3.4f;r.routeBehind=40;r.lower=true;r.squash=1;r.detay=true;r.solidFrom=detayFirstLandmark;
+  // Only the stops stand up on this map, so nothing needs lowering; the route is drawn wide.
+  r.routeWidth=4.6f;r.routeBehind=40;r.lower=false;r.squash=1;r.detay=true;r.solidFrom=detayFirstLandmark;
 }
 // Numbered pins above the stops. state bit i: stop i visited; next: stop walked to.
 template<int N> void detayPins(Raster<N>& r,unsigned visited,int next,int hidden,float time){

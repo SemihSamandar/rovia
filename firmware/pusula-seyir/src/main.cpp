@@ -268,7 +268,7 @@ static void emit(const char* fmt,...){
   n=std::min(n,int(sizeof buf)-2);
   Serial.print("EV tx ");Serial.println(buf);
 }
-// Views 0-3 draw the plain map; 4 is the detailed map ("şölen": modelled stops, sunset).
+// Views 0-3 draw the plain map; 4 is the detailed map ("şölen": flat plots, modelled stops).
 constexpr int viewCount=5,detayView=4;
 static float showF=0;   // detailed map: 0 chase camera .. 1 orbiting the stop whose story plays
 static int showStop=-1;
@@ -473,8 +473,8 @@ static void paint(){
     device.lower=false;
   }
   if(detay){
-    worker::start([]{device.pen(0,split,0).scene(detay_data,detay_end-detay_data,pos,dir,city::detayLight,sceneTime);});
-    device.pen(split,240,1).scene(detay_data,detay_end-detay_data,pos,dir,city::detayLight,sceneTime);
+    worker::start([]{device.pen(0,split,0).scene(detay_data,detay_end-detay_data,pos,dir,theme,sceneTime);});
+    device.pen(split,240,1).scene(detay_data,detay_end-detay_data,pos,dir,theme,sceneTime);
   }else{
     worker::start([]{device.pen(0,split,0).scene(city_data,city_end-city_data,pos,dir,theme,sceneTime);});
     device.pen(split,240,1).scene(city_data,city_end-city_data,pos,dir,theme,sceneTime);

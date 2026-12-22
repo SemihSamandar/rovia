@@ -15,7 +15,7 @@ Kart, Tarihi Yarımada'nın 3B haritasını kendi flash belleğinde taşır ve �
 
 - **Seyir** (`3`): Seyir.html'in takip kamerası. 13 m yukarıdan, 18 m arkadan bakar. Kamera ile yürüyen arasındaki binalar alçalır, böylece rota görünür kalır.
 - **Yürüyüş / detay / genel** (`0`/`1`/`2`): Yukarıdan eğik 3B harita.
-- **Şölen** (`4`): detaylı harita. Gün batımı, özenle modellenmiş altı durak, Galata Köprüsü'nde balıkçılar, Haliç'te vapurlar. Durakta anlatım boyunca kamera yapının etrafında döner. Uygulamada "Harita seçimi" ekranından seçilir.
+- **Şölen** (`4`): zemin normal haritanın renklerinde ve düz; sıradan binalar yükselmez, güzergâh geniş mavi şerit olarak net okunur. Yalnız altı durak 3B ve özenle modellenmiştir; Galata Köprüsü'nde balıkçılar, Haliç'te vapurlar var. Durakta anlatım boyunca kamera yapının etrafında döner. Uygulamada "Harita seçimi" ekranından seçilir.
 
 ![Normal harita ve Şölen haritası](ekran/solen-karsilastirma.png)
 

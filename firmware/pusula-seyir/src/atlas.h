@@ -193,14 +193,11 @@ inline Color shade(unsigned r,unsigned g,unsigned b,int light){
   if(light==2)return rgb((r<<16)|(g*95/100<<8)|(b*85/100));
   return rgb((r<<16)|(g<<8)|b);
 }
-// Light 3 is the detailed map ("detay"): its tiles carry the demo's sunset colours as they are.
-constexpr int detayLight=3;
-inline Color groundColor(int light){return light==detayLight?rgb(0x6b5a7e):shade(233,231,222,light);}
+// Stop pins and showcase targets of the detailed map ("detay", data/istanbul-detay.bin).
 #include "detay.h"
 // Sky (zenith, horizon) per light theme; the horizon colour is also the haze.
 inline void skyColors(int light,unsigned& zenith,unsigned& horizon){
-  if(light==detayLight){zenith=0x4d56ac;horizon=0x9b7396;}
-  else if(light==1){zenith=0x0a1626;horizon=0x2a4660;}
+  if(light==1){zenith=0x0a1626;horizon=0x2a4660;}
   else if(light==2){zenith=0x86acd2;horizon=0xe6dccb;}
   else{zenith=0x6fa6dc;horizon=0xd6e5f1;}
 }
@@ -310,18 +307,8 @@ struct Pen{
   void background(int light){
     const Camera& cam=r.cam;
     unsigned zen,hor;skyColors(light,zen,hor);
-    Color sky0=rgb(zen),haze=rgb(hor),ground=groundColor(light);
-    // Detailed map: the demo's sunset. Three-colour sky, a low sun, two mountain ridges.
-    const bool dusk=light==detayLight;
-    const float hz=std::max(10.f,cam.cy-cam.f*cam.sp/cam.cp);
-    const Color top=rgb(0x4d56ac),middle=rgb(0xf68892),base=rgb(0xffce8a);
+    Color sky0=rgb(zen),haze=rgb(hor),ground=shade(233,231,222,light);
     for(int y=y0;y<y1;y++){
-      if(dusk&&y<hz){
-        float t=y/hz;
-        Color c=t<.68f?mix(top,middle,int(256*t/.68f)):mix(middle,base,int(256*(t-.68f)/.32f));
-        std::fill(r.pixels+y*N,r.pixels+(y+1)*N,c);
-        continue;
-      }
       float v=(cam.cy-(y+.5f))/cam.f,dh=v*cam.cp-cam.sp,yf=v*cam.sp+cam.cp;
       Color c;
       if(dh<-1e-4f){
@@ -330,29 +317,10 @@ struct Pen{
       }else c=mix(haze,sky0,int(255*clamp(dh*2.2f,0,1)));
       std::fill(r.pixels+y*N,r.pixels+(y+1)*N,c);
     }
-    if(!dusk||hz<=y0-2)return;
-    const float kk=N/240.f,sunA=-.32f-cam.a;
-    if(cosf(sunA)>0){
-      float sx=cam.cx+cam.f*sinf(sunA),sy=hz-23*kk;
-      circle(sx,sy,14*kk,rgb(0xffefd0));
-      span(int(sy+6*kk),int(sx-12*kk),int(sx+12*kk),rgb(0xffb486));
-      span(int(sy+10*kk),int(sx-10*kk),int(sx+10*kk),rgb(0xffb486));
-    }
-    // Ridge heights come from a table over the whole turn (detay.h).
-    const float perPx=.0057f/kk,step=6.2831853f/detayRidgeN;
-    for(int j=0;j<2;j++){
-      Color c=rgb(j?0x745f91:0xaf7296);
-      for(int x=0;x<N;x++){
-        float a=cam.a+(x-N*.5f)*perPx;
-        int i=int(floorf(a/step))%detayRidgeN;if(i<0)i+=detayRidgeN;
-        int from=std::max(y0,int(hz-detayRidge[j][i]*kk)),to=std::min(y1,int(hz)+1);
-        for(int y=from;y<to;y++)r.pixels[y*N+x]=c;
-      }
-    }
   }
   CITY_HOT void map(const unsigned char* stream,size_t bytes,int light){
     if(r.cam.persp)background(light);
-    else std::fill(r.pixels+y0*N,r.pixels+y1*N,groundColor(light));
+    else std::fill(r.pixels+y0*N,r.pixels+y1*N,shade(233,231,222,light));
     std::fill(r.depth+y0*N,r.depth+y1*N,0);
     const Camera& cam=r.cam;
     // Perspective culling planes: screen sides and this band's top and bottom rows.

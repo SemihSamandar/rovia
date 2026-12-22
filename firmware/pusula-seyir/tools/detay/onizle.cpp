@@ -27,7 +27,7 @@ int main(int argc,char** argv){
   for(size_t i=0;i<shots.size();i++){
     float s=shots[i][0];int stop=int(shots[i][1]);
     city::detayCamera(dev,s,1,0,0,shots[i][2],stop,shots[i][3]);
-    dev.pen(0,240,0).scene(mesh.data(),n,s,1,city::detayLight,2.f);
+    dev.pen(0,240,0).scene(mesh.data(),n,s,1,0,2.f);
     if(shots[i][2]>.5f)city::detayStory(dev,stop,1.3f);
     city::detayPins(dev,0,stop,shots[i][2]>.5f?stop:-1,1);
     for(int y=0;y<240*S;y++)for(int x=0;x<240*S;x++){

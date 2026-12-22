@@ -93,8 +93,9 @@ flash belleğinde taşır ve bu protokolle telefondan gelen rotayı haritanın �
 Uygulamadaki harita seçim ekranı (`src/app/map-style.tsx`) iki harita sunar: **Normal** (yukarıdaki
 görünümler) ve **Şölen**. Şölen ayrı bir karo dosyasından çizilir (`data/istanbul-detay.bin`):
 
-- Gün batımı renkleri; güneş ve dağ silüetli gökyüzü. `0x0C` Theme bu haritada renkleri değiştirmez.
-- Altı durak özenle modellenmiştir: Ayasofya, Gülhane kapısı, Sirkeci Garı, Yeni Cami, Galata Köprüsü
+- Zemin normal haritanın renklerindedir; sıradan binalar düz çizilir, böylece güzergâh hiçbir yerde
+  kapanmaz ve geniş mavi şerit olarak net okunur. `0x0C` Theme bu haritada da geçerlidir.
+- Yalnız altı durak 3B ve özenle modellenmiştir (gölgeleriyle): Ayasofya, Gülhane kapısı, Sirkeci Garı, Yeni Cami, Galata Köprüsü
   (kuleler, fenerler, oltalı balıkçılar, Haliç'te vapurlar) ve Galata Kulesi.
 - Duraklar numaralı iğnelerle gösterilir: sıradaki pembe, gidilen yeşil, diğerleri sarı.
 - Varışta (`0x02` Haptic `3`) kamera yapının etrafında ağır ağır döner; üstte durak numarası, altta
