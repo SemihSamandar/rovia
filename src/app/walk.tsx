@@ -121,16 +121,39 @@ export default function WalkScreen() {
     setIndex((i) => i + 1);
   }, [storyEnded]);
 
-  // Elle "Geç": demoda yürüyüş sıradaki durağın DEMO_SKIP_M yakınından başlar.
-  // Değer, bu atlamanın geçerli olduğu durağın sırası.
-  const skipTo = useRef<number | null>(null);
+  // Kart düğmesi bağlanırken verilen işleyici sonradan güncellenmez: "Geç" güncel değerleri ref'ten okur.
+  const indexRef = useRef(0);
+  useEffect(() => {
+    indexRef.current = index;
+  }, [index]);
+  const stopsRef = useRef(stops);
+  useEffect(() => {
+    stopsRef.current = stops;
+  }, [stops]);
+  // Demoda "Geç"ten sonra yürüyüşçü DEMO_SKIP_HOLD_MS bekler, sonra durağa yürür; yanına gelince
+  // "Vardınız" ve anlatım birlikte başlar.
+  const holdUntil = useRef(0);
+  // Duyurusu yapılan son durağın sırası.
+  const announced = useRef(0);
+
+  // Elle "Geç": demoda sanal yürüyüş anında sıradaki durağın DEMO_SKIP_M yakınına ışınlanır,
+  // anlatım birkaç saniye sonra başlar.
   const skip = useCallback(() => {
     stopNarration();
-    setIndex((i) => {
-      skipTo.current = i + 1;
-      return i + 1;
-    });
-  }, []);
+    storyEnded();
+    const nextIndex = indexRef.current + 1;
+    const nextPoi = stopsRef.current[nextIndex]?.poi;
+    if (demoRef.current && nextPoi) {
+      const here = latest.current.pos;
+      const from = here ? bearing(nextPoi, here) : 200;
+      setPos(destination(nextPoi, from, DEMO_SKIP_M));
+      holdUntil.current = Date.now() + DEMO_SKIP_HOLD_MS;
+      // "Sıradaki durağımız" duyurusu çalmasın: birkaç saniye sonra hikâye başlayacak.
+      announced.current = nextIndex;
+    }
+    indexRef.current = nextIndex;
+    setIndex(nextIndex);
+  }, [storyEnded]);
 
   const onButton = useCallback(
     (e: ButtonEvent) => {
@@ -353,9 +376,8 @@ export default function WalkScreen() {
         }
       });
     }
-    // Duraklar arasını yürüyerek bekletme: durağa DEMO_START_M'den uzaksan oraya atla;
-    // elle geçildiyse durağın DEMO_SKIP_M yakınına.
-    along = Math.max(along, total - (skipTo.current === index ? DEMO_SKIP_M : DEMO_START_M));
+    // Duraklar arasını yürüyerek bekletme: durağa DEMO_START_M'den uzaksan oraya atla.
+    along = Math.max(along, total - DEMO_START_M);
     let waited = 0;
     const id = setInterval(() => {
       if (along >= total) {
@@ -366,6 +388,7 @@ export default function WalkScreen() {
         });
         return;
       }
+      if (Date.now() < holdUntil.current) return;
       along = Math.min(total, along + DEMO_SPEED);
       let i = 1;
       while (i < pts.length - 1 && cum[i] < along) i++;
@@ -462,7 +485,6 @@ export default function WalkScreen() {
   }, [arrived, target, lang, paused, profile.lang, stops, index, storyEnded]);
 
   // Sıradaki durağa geçince kısa duyuru: "Sıradaki durağımız …" (ilk durakta değil).
-  const announced = useRef(0);
   useEffect(() => {
     if (index === 0 || !target || paused || announced.current === index) return;
     announced.current = index;
@@ -624,12 +646,17 @@ const LIGHT_LABEL: Record<'auto' | 'day' | 'night', Record<'tr' | 'en', string>>
 const DEMO_SPEED = 2.5;
 /** Demo, her durağa bundan uzaksan (ilk durak dahil) durağın bu kadar uzağından başlar (metre). */
 const DEMO_START_M = 300;
-/** Demoda elle "Geç"e basınca yürüyüş sıradaki durağın bu kadar yakınından başlar (metre). */
-const DEMO_SKIP_M = 60;
 /** Bu hızdan sonra (m/sn) yön, GPS'in gidiş yönüdür. */
 const WALKING_MPS = 0.7;
 /** Durunca yön bu kadar süre sonra yeniden pusulaya geçer (ms). */
 const COURSE_HOLD_MS = 3000;
+/**
+ * Demoda elle "Geç"e basınca sanal yürüyüş sıradaki durağın bu kadar uzağına ışınlanır (metre).
+ * BESIDE_M'den biraz fazla: "Vardınız" hemen değil, birkaç adım sonra gelsin.
+ */
+const DEMO_SKIP_M = BESIDE_M + 5;
+/** Demoda "Geç"ten sonra yürüyüşçü bu kadar bekler, sonra yürür (ms); 5 m de ~2 sn: toplam ~4 sn. */
+const DEMO_SKIP_HOLD_MS = 2000;
 
 /**
  * Rotanın geride kalan kısmını at: konuma en yakın köşeden sonrasını al, başa konumu koy.
