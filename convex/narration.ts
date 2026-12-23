@@ -16,16 +16,15 @@ import { POIS } from '../src/data/pois';
  */
 
 /**
- * ElevenLabs Eleven v4: en ifadeli model, 90+ dil, 1.000 karakter ≈ $0.08, mp3.
- * Sesleri çok dilli (Türkçeye özel ses yok); dil `language_code` ile açıkça verilir.
- * Ucuz seçenek: OPENROUTER_TTS_MODEL=microsoft/mai-voice-2.1-flash ve
- * OPENROUTER_TTS_VOICE_TR=tr-TR-Aydin:MAI-Voice-2.1-Flash (≈ $0.015 / 1.000 karakter, yerli Türkçe ses).
+ * Microsoft MAI-Voice-2.1-Flash: ucuz (≈ $0.015 / 1.000 karakter, Azure), yerli Türkçe ses, mp3.
+ * Daha ifadeli ama ~5 kat pahalı seçenek: OPENROUTER_TTS_MODEL=elevenlabs/eleven-v4 ve
+ * OPENROUTER_TTS_VOICE=matilda (≈ $0.08 / 1.000 karakter; o zaman duygu etiketleri de eklenir).
  */
-const DEFAULT_TTS_MODEL = 'elevenlabs/eleven-v4';
-/** Sıcak, samimi anlatıcı tonlu kadın sesi; iki dilde de aynı ses. */
+const DEFAULT_TTS_MODEL = 'microsoft/mai-voice-2.1-flash';
+/** Ses adları `<dil>-<Ad>:MAI-Voice-2.1-Flash` biçiminde. */
 const DEFAULT_TTS_VOICES = {
-  tr: 'matilda',
-  en: 'matilda',
+  tr: 'tr-TR-Elif:MAI-Voice-2.1-Flash',
+  en: 'en-US-Harper:MAI-Voice-2.1-Flash',
 } as const;
 /**
  * ElevenLabs metindeki köşeli parantezli ses etiketleriyle ([warmly], [excited] …) duygu katar.
