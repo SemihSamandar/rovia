@@ -1,12 +1,12 @@
 import * as Location from 'expo-location';
 import { router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Keyboard, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import MapView, { Marker, type LatLng as MapLatLng } from 'react-native-maps';
 import { resolvePlace, searchPlaces, suggestPlaces, type Coordinate } from '../../../modules/rovia-directions';
 import { PlanningOverlay } from '../../components/PlanningOverlay';
 import { Pressable } from '../../components/Pressable';
-import { StepScreen, OWN_TRIP_STEPS } from '../../components/StepScreen';
+import { StepScreen, TRIP_STEPS } from '../../components/StepScreen';
 import { colors } from '../../components/ui';
 import { findArea, nearestArea } from '../../data/areas';
 import { planTrip } from '../../lib/aiRoute';
@@ -67,7 +67,7 @@ async function findPlaces(query: string, center: Coordinate): Promise<Hit[]> {
 }
 
 /**
- * Kendi rotasını kuranlar, adım 4 — Kalınan yer haritadan işaretlenir (her günün başlangıcı); ardından
+ * Adım 3 — Kalınan yer haritadan işaretlenir (her günün başlangıcı); ardından
  * yapay zekâ rotayı çizer. Yer aranabilir; haritaya dokunmak ya da iğneyi
  * sürüklemek de yeri değiştirir. İğnenin en yakın semti planlayıcıya da gider.
  */
@@ -82,11 +82,18 @@ export default function TripAreaStep() {
   const [results, setResults] = useState<Hit[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [busy, setBusy] = useState(false);
+  /** Arama kutusu açık: boşken de liste "Konumunu kullan" satırıyla görünür. */
+  const [focused, setFocused] = useState(false);
+  const [locating, setLocating] = useState(false);
+  /** İzin verildiyse haritada kullanıcının mavi noktası da görünür. */
+  const [showsUser, setShowsUser] = useState(false);
+  const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   /** Kutuya seçilen yerin adını biz yazınca yeniden arama yapılmasın. */
   const skipSearch = useRef(false);
   /** Haritanın gösterdiği yerin merkezi: arama önce buranın çevresine bakar. */
   const mapCenter = useRef<Coordinate>({ latitude: pin.lat, longitude: pin.lng });
   const area = nearestArea(pin);
+  const listOpen = results !== null || (focused && query.trim().length < 2);
 
   // Yazmayı bırakınca ara; eski sorgunun geç gelen cevabı yenisini ezmesin.
   useEffect(() => {
@@ -124,13 +131,50 @@ export default function TripAreaStep() {
     setSearching(false);
   };
 
+  const closeList = () => {
+    Keyboard.dismiss();
+    inputRef.current?.blur();
+    setFocused(false);
+    setResults(null);
+  };
+
+  const moveTo = (at: Coordinate) => {
+    setPin({ lat: at.latitude, lng: at.longitude });
+    // Apple haritası `zoom`u yok sayar; yakınlaşma bölge boyutuyla verilir (~600 m).
+    mapRef.current?.animateToRegion({ ...at, latitudeDelta: 0.006, longitudeDelta: 0.006 }, 400);
+  };
+
+  /** Haritalar'daki gibi: kalınan yer telefonun şu anki konumu olur. */
+  const useMyLocation = async () => {
+    closeList();
+    // Konumun adı yapay zekâya gitmesin: kutu boşalır, yer iğneden anlaşılır.
+    skipSearch.current = query !== '';
+    setQuery('');
+    setSearching(false);
+    setLocating(true);
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert(t.locationDenied);
+        return;
+      }
+      setShowsUser(true);
+      const l = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      moveTo({ latitude: l.coords.latitude, longitude: l.coords.longitude });
+    } catch (e) {
+      console.warn('Konum alınamadı:', e);
+      Alert.alert(t.myLocationFailed);
+    } finally {
+      setLocating(false);
+    }
+  };
+
   // Haritaya dokunma, yer adına dokunma ve iğneyi sürükleme aynı olayı taşır.
   const onMapPress = (e: { nativeEvent: { coordinate: MapLatLng } }) => {
     if (busy) return;
-    if (results) {
+    if (listOpen) {
       // Liste açıkken ilk dokunuş yalnızca listeyi kapatır.
-      Keyboard.dismiss();
-      setResults(null);
+      closeList();
       return;
     }
     const { latitude, longitude } = e.nativeEvent.coordinate;
@@ -138,8 +182,7 @@ export default function TripAreaStep() {
   };
 
   const choose = async (h: Hit) => {
-    Keyboard.dismiss();
-    setResults(null);
+    closeList();
     // Aynı metinse etki çalışmaz; bayrak bir sonraki gerçek aramayı yutmasın.
     skipSearch.current = h.name !== query;
     setQuery(h.name);
@@ -152,9 +195,7 @@ export default function TripAreaStep() {
       setSearching(false);
     }
     if (!at) return;
-    setPin({ lat: at.latitude, lng: at.longitude });
-    // Apple haritası `zoom`u yok sayar; yakınlaşma bölge boyutuyla verilir (~600 m).
-    mapRef.current?.animateToRegion({ ...at, latitudeDelta: 0.006, longitudeDelta: 0.006 }, 400);
+    moveTo(at);
   };
 
   const submit = async () => {
@@ -177,8 +218,8 @@ export default function TripAreaStep() {
 
   return (
     <StepScreen
-      step={4}
-      total={OWN_TRIP_STEPS}
+      step={3}
+      total={TRIP_STEPS}
       title={t.areaTitle}
       hint={t.areaHint}
       nextLabel={t.makePlan}
@@ -189,17 +230,19 @@ export default function TripAreaStep() {
       <View style={styles.search}>
         <Text style={styles.searchIcon}>⌕</Text>
         <TextInput
+          ref={inputRef}
           value={query}
+          onFocus={() => setFocused(true)}
           onChangeText={onChangeQuery}
           placeholder={t.staySearch}
           placeholderTextColor={colors.muted}
           style={styles.searchInput}
-          editable={!busy}
+          editable={!busy && !locating}
           returnKeyType="search"
           autoCorrect={false}
           onSubmitEditing={() => results?.[0] && choose(results[0])}
         />
-        {searching ? (
+        {searching || locating ? (
           <ActivityIndicator color={colors.muted} />
         ) : query ? (
           <Pressable accessibilityRole="button" hitSlop={10} onPress={clearSearch}>
@@ -222,6 +265,8 @@ export default function TripAreaStep() {
           zoomEnabled={!busy}
           pitchEnabled={false}
           rotateEnabled={false}
+          showsUserLocation={showsUser}
+          showsMyLocationButton={false}
           showsPointsOfInterests={false}
           showsBuildings={false}
           toolbarEnabled={false}
@@ -242,7 +287,7 @@ export default function TripAreaStep() {
           </Marker>
         </MapView>
 
-        {results && (
+        {listOpen && (
           <View style={styles.resultsArea} pointerEvents="box-none">
             <View style={styles.results}>
               <ScrollView
@@ -252,15 +297,23 @@ export default function TripAreaStep() {
                 automaticallyAdjustKeyboardInsets
                 showsVerticalScrollIndicator
               >
-                {results.length === 0 ? (
-                  <Text style={styles.empty}>{t.noResults}</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={useMyLocation}
+                  style={({ pressed }) => [styles.result, styles.mine, pressed && { opacity: 0.6 }]}
+                >
+                  <Text style={styles.mineIcon}>➤</Text>
+                  <Text style={styles.mineLabel}>{t.useMyLocation}</Text>
+                </Pressable>
+                {results?.length === 0 ? (
+                  <Text style={[styles.empty, styles.resultLine]}>{t.noResults}</Text>
                 ) : (
-                  results.map((r, i) => (
+                  results?.map((r) => (
                     <Pressable
                       key={r.key}
                       accessibilityRole="button"
                       onPress={() => choose(r)}
-                      style={({ pressed }) => [styles.result, i > 0 && styles.resultLine, pressed && { opacity: 0.6 }]}
+                      style={({ pressed }) => [styles.result, styles.resultLine, pressed && { opacity: 0.6 }]}
                     >
                       <Text style={styles.resultName} numberOfLines={1}>
                         {r.name}
@@ -285,6 +338,8 @@ export default function TripAreaStep() {
 }
 
 const PIN = 30;
+/** Haritalar'daki konum mavisi. */
+const ROUTE_BLUE = '#1A73E8';
 
 const styles = StyleSheet.create({
   search: {
@@ -328,6 +383,9 @@ const styles = StyleSheet.create({
   resultName: { fontSize: 15, fontWeight: '600', color: colors.ink },
   resultDetail: { fontSize: 13, color: colors.muted },
   empty: { padding: 14, fontSize: 15, color: colors.muted },
+  mine: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  mineIcon: { fontSize: 15, color: ROUTE_BLUE, transform: [{ rotate: '-45deg' }] },
+  mineLabel: { fontSize: 15, fontWeight: '600', color: ROUTE_BLUE },
 
   pin: { alignItems: 'center' },
   pinHead: {

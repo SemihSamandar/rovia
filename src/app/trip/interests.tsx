@@ -3,13 +3,13 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { ART_GRID } from '../../components/ArtTile';
 import { InterestTile } from '../../components/InterestTile';
-import { StepScreen, OWN_TRIP_STEPS } from '../../components/StepScreen';
+import { StepScreen, TRIP_STEPS } from '../../components/StepScreen';
 import { INTEREST_TEXT } from '../../i18n/interests';
 import { INTERESTS, type Interest } from '../../lib/types';
 import { useApp } from '../../state/AppState';
 
 /**
- * Kendi rotasını kuranlar, adım 3 — İlgi alanları; ardından kalınan semt seçilir.
+ * Adım 2 — İlgi alanları; ardından kalınan yer haritadan seçilir.
  * On iki kategori iki sütunlu ızgarada kare kutular: büyük ikon ve ad;
  * seçilen kutu bordoya döner.
  */
@@ -27,8 +27,8 @@ export default function TripInterestsStep() {
 
   return (
     <StepScreen
-      step={3}
-      total={OWN_TRIP_STEPS}
+      step={2}
+      total={TRIP_STEPS}
       title={t.interestsTitle}
       hint={t.interestsHint}
       nextDisabled={interests.length === 0}

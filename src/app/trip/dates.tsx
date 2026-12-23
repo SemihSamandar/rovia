@@ -18,7 +18,7 @@ export default function TripDatesStep() {
   const next = () => {
     if (!trip) return;
     setProfile({ ...profile, ...trip });
-    router.push('/trip/districts');
+    router.push('/trip/interests');
   };
 
   return (
