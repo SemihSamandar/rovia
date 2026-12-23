@@ -96,7 +96,10 @@ export const generate = action({
       '- Pick stops with matchesInterest: true. Use a place without it only when no unused matching place fits the day.',
       '- Spread the chosen interests across each day instead of using only one category.',
       '- Give each day a title that reflects the interests it covers.',
-      'At most one foodStop per day, ideally around 12:00-14:00.',
+      // Telefon da aynı kuralı uygular (src/lib/planner.ts placeFood); burada rota baştan doğru gelsin.
+      args.interests.includes('food')
+        ? '- Food: every day has exactly one foodStop, and it is always the 3rd stop of the day.'
+        : '- Food: the traveler did not choose food. Never use a foodStop; all 5 stops are places to visit.',
       `Write title and summary in ${LANG_NAMES[args.lang]}.`,
     ].join('\n');
     const user = JSON.stringify({

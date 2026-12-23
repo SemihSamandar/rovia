@@ -87,7 +87,10 @@ export const places = action({
       'The start point may itself be a sight (the traveler can pick a landmark on the map). If it is worth visiting, include it as one of the places.',
       'Archaeological sites, museums, monuments, mosques, churches, viewpoints, parks, markets and well-known local eateries all count.',
       `The traveler's interests: ${args.interests.join(', ') || 'none'}. Most places should match them; add a few others for variety.`,
-      `Include about ${dayCount} food place(s) (category food): a traditional local eatery, at most one per day.`,
+      // Yemek seçilmediyse yemek yeri istenmez (telefon onları rotaya koymaz).
+      args.interests.includes('food')
+        ? `Include about ${dayCount} food place(s) (category food): a traditional local eatery, one per day.`
+        : 'The traveler did not choose food: do not suggest food or coffee places.',
       'opens/closes are typical local hours in minutes after midnight; for open-air places that are always open use 0 and 1440.',
       'radiusM: small building 50-80, large mosque or museum 100-150, big archaeological site or park 200-400.',
       `Write name and summary in ${LANG_NAME[args.lang]}. searchName is the official local name plus the town, for a map search.`,
