@@ -2,6 +2,7 @@ import { Stack, router, useCanGoBack } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import MapView, { Marker, Polyline } from 'react-native-maps';
+import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Coordinate } from '../../modules/rovia-directions';
 import { Pressable } from '../components/Pressable';
@@ -23,7 +24,7 @@ const toCoord = (p: LatLng): Coordinate => ({ latitude: p.lat, longitude: p.lng 
  * Önerilen rota: üstte günün yürüme yolu çizili tam genişlik harita, altında
  * kaydırılan sayfa: gün sekmeleri, başlık, durakların zaman çizelgesi
  * ve duraklar arası yürüme süreleri. Kaydırınca harita yukarı doğru küçülerek
- * kaybolur ve rota sayfası ekranı kaplar. Alt çubukta günü onaylama / yürümeye başlama.
+ * kaybolur ve rota sayfası ekranı kaplar. Alt çubukta yürümeye başlama (günü de onaylar).
  */
 export default function PlanScreen() {
   const { t, plan, profile, approveDay } = useApp();
@@ -151,55 +152,57 @@ export default function PlanScreen() {
           </Text>
           {!!day.summary && <Text style={styles.summary}>{day.summary}</Text>}
 
-          <View style={styles.stats}>
-            <Stat value={String(day.stops.length)} label={t.stopsLabel} />
-            <Stat value={`${walkTotal} ${t.minShort}`} label={t.walk} />
-            {last && <Stat value={`${formatClock(day.stops[0].arriveAt)}–${formatClock(last.arriveAt + last.poi.visitMin)}`} label="🕘" />}
-          </View>
+          <Text style={styles.stats}>
+            {[
+              `${day.stops.length} ${t.stopsLabel}`,
+              `${walkTotal} ${t.minShort} ${t.walk}`,
+              last && `${formatClock(day.stops[0].arriveAt)}–${formatClock(last.arriveAt + last.poi.visitMin)}`,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </Text>
 
-          <Text style={[styles.offline, saved === 'ready' && { color: colors.ok }]}>{OFFLINE[saved][lang]}</Text>
+          {saved === 'partial' && <Text style={styles.offline}>{OFFLINE_PARTIAL[lang]}</Text>}
 
+          {/* Saat önde: iri saat, sağında haritadaki gibi numaralı durak, durağın altından
+              bir sonrakine kıvrılarak inen yol; kutu yok. */}
           <View style={styles.timeline}>
             {day.stops.map((s, i) => (
               <View key={s.poi.id}>
                 {i > 0 && (
                   <View style={styles.walkRow}>
-                    <View style={styles.rail}>
-                      <View style={styles.dash} />
-                    </View>
+                    <View style={styles.timeCol} />
+                    <WalkRoad />
                     <Text style={styles.walkText}>
-                      🚶 {s.walkMin} {t.minShort} {t.walk}
+                      🚶 {s.walkMin} {t.minShort}
                     </Text>
                   </View>
                 )}
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => focus(s.poi)}
-                  style={({ pressed }) => [styles.stop, pressed && { opacity: 0.75 }]}
+                  style={({ pressed }) => [styles.stop, pressed && { opacity: 0.6 }]}
                 >
-                  <View style={styles.rail}>
-                    <View style={styles.badge}>
-                      <Text style={styles.badgeText}>{i + 1}</Text>
+                  <Text style={[styles.time, displayTitle]}>{formatClock(s.arriveAt)}</Text>
+                  <View style={styles.stopCol}>
+                    <View style={[styles.roadStubTop, i > 0 && styles.road]} />
+                    <View style={styles.stopPin}>
+                      <Text style={styles.stopPinText}>{i + 1}</Text>
                     </View>
+                    {i < day.stops.length - 1 && <RoadStub />}
                   </View>
-                  <View style={styles.stopCard}>
-                    <View style={styles.stopInfo}>
-                      <Text style={styles.time}>{formatClock(s.arriveAt)}</Text>
-                      {/* Yemek durakları: yalnızca "Sponsorlu yemek alanı". */}
-                      <Text style={styles.name} numberOfLines={2}>
-                        {s.poi.sofra ? t.sponsoredFood : s.poi.name[lang]}
+                  <View style={styles.stopInfo}>
+                    {/* Yemek durakları: yalnızca "Sponsorlu yemek alanı". */}
+                    <Text style={styles.name} numberOfLines={2}>
+                      {s.poi.sofra ? t.sponsoredFood : s.poi.name[lang]}
+                      {/* Bilet gereken durak: yalnızca adın yanında bilet. */}
+                      {s.poi.bookable && <Text accessibilityLabel={t.needsBooking}> 🎟️</Text>}
+                    </Text>
+                    {!s.poi.sofra && (
+                      <Text style={styles.meta}>
+                        {s.poi.visitMin} {t.minShort} {t.visit}
                       </Text>
-                      {!s.poi.sofra && (
-                        <Text style={styles.meta}>
-                          {s.poi.visitMin} {t.minShort} {t.visit}
-                        </Text>
-                      )}
-                      {s.poi.bookable && (
-                        <View style={styles.booking}>
-                          <Text style={styles.bookingText}>{t.needsBooking}</Text>
-                        </View>
-                      )}
-                    </View>
+                    )}
                   </View>
                 </Pressable>
               </View>
@@ -221,33 +224,52 @@ export default function PlanScreen() {
       )}
 
       <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
-        {day.approved ? (
-          <Button label={t.startWalk} arrow onPress={() => router.push({ pathname: '/walk', params: { day: day.day } })} />
-        ) : (
-          <Button label={t.approve} onPress={() => approveDay(day.day)} />
-        )}
+        {/* Ayrı onay adımı yok: yürüyüşe başlamak günü onaylar. */}
+        <Button
+          label={t.startWalk}
+          arrow
+          onPress={() => {
+            if (!day.approved) approveDay(day.day);
+            router.push({ pathname: '/walk', params: { day: day.day } });
+          }}
+        />
       </View>
     </View>
   );
 }
 
-function Stat({ value, label }: { value: string; label: string }) {
+/** Yürüme yolu: durak adının altından bir sonrakine kıvrılarak inen gri yol, ortasında beyaz kesik çizgi. */
+const ROAD_GREY = '#8F8A86';
+/** Uçları dikey: üstteki ve alttaki düz yol parçalarına kırılmadan, yumuşakça bağlanır. */
+const ROAD_D = 'M20 0 C 20 16, 32 20, 32 32 C 32 48, 8 48, 8 64 C 8 76, 20 80, 20 96';
+function WalkRoad() {
   return (
-    <View style={styles.stat}>
-      <Text style={styles.statValue}>{value}</Text>
-      <Text style={styles.statLabel}>{label}</Text>
+    <Svg width={40} height={96} viewBox="0 0 40 96">
+      <Path d={ROAD_D} stroke={ROAD_GREY} strokeWidth={12} fill="none" />
+      <Path d={ROAD_D} stroke="#fff" strokeWidth={2} strokeDasharray="6 6" strokeLinecap="round" fill="none" />
+    </Svg>
+  );
+}
+
+/** Durağın altından aşağı inen düz yol; boyu durak satırı kadar, çizgiler taşarsa kırpılır. */
+function RoadStub() {
+  return (
+    <View style={[styles.road, styles.roadStub]}>
+      {/* Çizgiler satırı uzatmasın: mutlak konumda, taşan kırpılır. */}
+      <View style={styles.roadDashes}>
+        {Array.from({ length: 12 }, (_, k) => (
+          <View key={k} style={styles.roadDash} />
+        ))}
+      </View>
     </View>
   );
 }
 
 type Saved = 'saving' | 'ready' | 'partial';
-const OFFLINE: Record<Saved, Record<'tr' | 'en', string>> = {
-  saving: { tr: 'Yollar telefona kaydediliyor…', en: 'Saving the paths to your phone…' },
-  ready: { tr: '✓ Yollar telefonda, internetsiz de çalışır', en: '✓ Paths are on your phone and work offline' },
-  partial: {
-    tr: 'Yolların bir kısmı kaydedilemedi. İnternet varken bu ekranı yeniden aç.',
-    en: 'Some paths could not be saved. Open this screen again when you are online.',
-  },
+/** Yalnızca bir şey yapılması gerektiğinde gösterilir. */
+const OFFLINE_PARTIAL: Record<'tr' | 'en', string> = {
+  tr: 'Yolların bir kısmı kaydedilemedi. İnternet varken bu ekranı yeniden aç.',
+  en: 'Some paths could not be saved. Open this screen again when you are online.',
 };
 
 /** Sokakları izleyen yürüme yolu, telefona kaydedilerek; gelene kadar duraklar arası düz çizgi. */
@@ -360,57 +382,36 @@ const styles = StyleSheet.create({
   title: { marginTop: 14, fontSize: 34, fontWeight: '800', color: colors.brand },
   summary: { marginTop: 6, fontSize: 15, lineHeight: 21, color: colors.muted },
 
-  stats: {
-    flexDirection: 'row',
-    marginTop: 16,
-    paddingVertical: 12,
-    borderRadius: 14,
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  stat: { flex: 1, alignItems: 'center', gap: 2 },
-  statValue: { fontSize: 17, fontWeight: '700', color: colors.ink, fontVariant: ['tabular-nums'] },
-  statLabel: { fontSize: 12, color: colors.muted },
+  stats: { marginTop: 8, fontSize: 14, fontWeight: '600', color: colors.muted, fontVariant: ['tabular-nums'] },
 
-  timeline: { marginTop: 20 },
-  rail: { width: 32, alignItems: 'center' },
-  badge: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: colors.ink,
+  timeline: { marginTop: 22 },
+  walkRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  walkText: { fontSize: 13, fontWeight: '600', color: '#155FC4' },
+  timeCol: { width: 68 },
+
+  stop: { flexDirection: 'row', alignItems: 'stretch', gap: 8 },
+  time: { width: 68, paddingVertical: 4, fontSize: 28, lineHeight: 40, fontWeight: '800', color: colors.ink, fontVariant: ['tabular-nums'] },
+  stopInfo: { flex: 1, minWidth: 0, paddingTop: 13, paddingBottom: 6 },
+  // Durak sütunu: üstte gelen yolun ucu, numaralı durak, altta bir sonrakine giden yol.
+  stopCol: { width: 40, alignItems: 'center' },
+  road: { width: 12, backgroundColor: ROAD_GREY },
+  roadStubTop: { width: 12, height: 9 },
+  roadStub: { flex: 1, overflow: 'hidden' },
+  roadDashes: { position: 'absolute', top: 3, left: 0, right: 0, alignItems: 'center', gap: 6 },
+  roadDash: { width: 2, height: 6, borderRadius: 1, backgroundColor: '#fff' },
+  stopPin: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: colors.brand,
+    borderWidth: 2.5,
+    borderColor: '#fff',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  badgeText: { fontSize: 13, fontWeight: '800', color: '#fff' },
-  dash: { flex: 1, width: 0, borderLeftWidth: 2, borderColor: colors.line, borderStyle: 'dashed' },
-  walkRow: { flexDirection: 'row', alignItems: 'stretch', minHeight: 34 },
-  walkText: { flex: 1, alignSelf: 'center', marginLeft: 10, fontSize: 13, fontWeight: '600', color: ROUTE_COLOR },
-
-  stop: { flexDirection: 'row', alignItems: 'center' },
-  stopCard: {
-    flex: 1,
-    marginLeft: 10,
-    borderRadius: 16,
-    overflow: 'hidden',
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: colors.line,
-  },
-  stopInfo: { padding: 12, gap: 2 },
-  time: { fontSize: 13, fontWeight: '700', color: colors.accent, fontVariant: ['tabular-nums'] },
-  name: { fontSize: 16, fontWeight: '700', color: colors.ink },
-  meta: { fontSize: 13, color: colors.muted },
-  booking: {
-    alignSelf: 'flex-start',
-    marginTop: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-    backgroundColor: colors.accentSoft,
-  },
-  bookingText: { fontSize: 11, fontWeight: '600', color: colors.accent },
+  stopPinText: { fontSize: 14, fontWeight: '800', color: colors.ink },
+  name: { fontSize: 17, lineHeight: 22, fontWeight: '700', color: colors.ink },
+  meta: { marginTop: 2, fontSize: 13, color: colors.muted },
 
   footer: {
     paddingHorizontal: 20,
