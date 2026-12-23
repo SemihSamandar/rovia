@@ -73,6 +73,8 @@ export interface DayPlan {
   day: number;
   stops: RouteStop[];
   approved: boolean;
+  /** Günün başladığı yer; yoksa kalınan yer. Hazır semt rotası ilk durağında başlar. */
+  start?: LatLng;
   /** Yapay zekânın verdiği gün başlığı ve özeti (yerel planlayıcıda yok). */
   title?: string;
   summary?: string;

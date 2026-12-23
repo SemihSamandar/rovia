@@ -15,6 +15,7 @@ Telefon düşünür, pusula gösterir, kulak dinler:
 |---|---|---|
 | Dil seçimi | Önce dil | `src/app/index.tsx` |
 | 01 Planla | Kısa profil: tarih, konaklama, ilgi alanları | `src/app/profile.tsx` |
+| 01 Planla | Hazır semt rotaları (gün başına bir semt); kendi rotasını isteyen ilgi alanlarıyla devam eder | `src/app/trip/districts.tsx`, `src/data/readyRoutes.ts` |
 | 01 Planla | Önerilen rota + gün onayı (onay olmadan ödeme yok) | `src/app/plan.tsx` |
 | 02 Yürü · 03 Dinle | Pusula bağlantısı, yön/mesafe, yaklaşınca sesli hikâye | `src/app/walk.tsx` |
 | 04 Sofraya otur | Sofra modu: esnafın sözü çevrilir ve sesli okunur | `src/app/sofra.tsx` |
@@ -25,6 +26,7 @@ Telefon düşünür, pusula gösterir, kulak dinler:
 src/
   app/            Expo Router ekranları
   lib/
+    offlineRoutes.ts  Yürüme yolları telefonda: internet yokken yol tarifi
     planner.ts    Rota planlayıcı (RoutePlanner arayüzü + yerel sezgisel)
     compass.ts    ESP32 pusula BLE istemcisi
     translator.ts Çeviri arayüzü + çevrimdışı ifade sözlüğü

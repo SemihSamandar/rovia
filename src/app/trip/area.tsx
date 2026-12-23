@@ -6,7 +6,7 @@ import MapView, { Marker, type LatLng as MapLatLng } from 'react-native-maps';
 import { resolvePlace, searchPlaces, suggestPlaces, type Coordinate } from '../../../modules/rovia-directions';
 import { PlanningOverlay } from '../../components/PlanningOverlay';
 import { Pressable } from '../../components/Pressable';
-import { StepScreen, TRIP_STEPS } from '../../components/StepScreen';
+import { StepScreen, OWN_TRIP_STEPS } from '../../components/StepScreen';
 import { colors } from '../../components/ui';
 import { findArea, nearestArea } from '../../data/areas';
 import { planTrip } from '../../lib/aiRoute';
@@ -67,7 +67,7 @@ async function findPlaces(query: string, center: Coordinate): Promise<Hit[]> {
 }
 
 /**
- * Adım 3 — Kalınan yer haritadan işaretlenir (her günün başlangıcı); ardından
+ * Kendi rotasını kuranlar, adım 4 — Kalınan yer haritadan işaretlenir (her günün başlangıcı); ardından
  * yapay zekâ rotayı çizer. Yer aranabilir; haritaya dokunmak ya da iğneyi
  * sürüklemek de yeri değiştirir. İğnenin en yakın semti planlayıcıya da gider.
  */
@@ -177,8 +177,8 @@ export default function TripAreaStep() {
 
   return (
     <StepScreen
-      step={3}
-      total={TRIP_STEPS}
+      step={4}
+      total={OWN_TRIP_STEPS}
       title={t.areaTitle}
       hint={t.areaHint}
       nextLabel={t.makePlan}

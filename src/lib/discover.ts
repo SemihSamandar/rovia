@@ -6,17 +6,33 @@ import { convexClient } from './convexClient';
 import { distance } from './geo';
 import type { LatLng, Poi, Profile } from './types';
 
-/** Hazır mekân listesinin kapsadığı yer: başlangıç en yakın hazır durağa bundan yakınsa (m). */
-const CURATED_RADIUS_M = 5000;
+/** Hazır mekân "bu semtte" sayılır: başlangıca en çok bu kadar uzak (m). */
+const NEAR_M = 1500;
+/** Her ek gün için rota bu kadar daha uzağa açılabilir (m). */
+const NEAR_PER_DAY_M = 400;
+/** Yapay zekâya ulaşılamayınca hazır listeye dönülebilecek en büyük uzaklık (m). */
+const FALLBACK_M = 5000;
+/** Gün başına durak ve hazır listeyi yeterli saymak için aranan en çok mekân. */
+const STOPS_PER_DAY = 5;
+const ENOUGH = 20;
 /** Yapay zekânın verdiği konum ile haritada bulunan arasında kabul edilen en büyük fark (m). */
 const MATCH_M = 3000;
 /** Haritada aynı anda yapılan arama sayısı (Apple aramaları sınırlar). */
 const SEARCH_CONCURRENCY = 3;
 
-/** Başlangıç noktası, elle yazılmış İstanbul duraklarının kapsadığı yerde mi. */
-export function nearCurated(start: LatLng): boolean {
-  return POIS.some((p) => distance(start, p) <= CURATED_RADIUS_M);
+/** Rotanın başlangıçtan uzaklaşabileceği mesafe (m): bir günde 1,5 km, beş günde 3,1 km. */
+export const reachFor = (days: number) => NEAR_M + NEAR_PER_DAY_M * (Math.max(1, days) - 1);
+
+/** Hazır mekânlardan başlangıca yakın olanlar. */
+export const curatedWithin = (start: LatLng, meters: number): Poi[] => POIS.filter((p) => distance(start, p) <= meters);
+
+/** Başlangıcın kendi semtinde bu kadar güne yetecek hazır mekân var mı; yoksa yapay zekâ yer arar. */
+export function nearCurated(start: LatLng, days: number): boolean {
+  return curatedWithin(start, NEAR_M).length >= Math.min(ENOUGH, STOPS_PER_DAY * Math.max(1, days));
 }
+
+/** Yapay zekâ yer bulamazsa hazır liste hiç yoktan iyi mi. */
+export const canFallBack = (start: LatLng): boolean => curatedWithin(start, FALLBACK_M).length > 0;
 
 /** Durağa kalıcı, dosya adına uygun bir kimlik: "ai-" + ad özeti + konum özeti. */
 function discoveredId(name: string, at: LatLng): string {

@@ -1,21 +1,17 @@
 import { router } from 'expo-router';
 import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Pressable } from '../components/Pressable';
 import { Button, Chip, Muted, Screen, Title, colors } from '../components/ui';
-import type { MapLight, MapStyle } from '../lib/compass';
+import type { MapLight } from '../lib/compass';
 import { contentLang } from '../i18n/langs';
 import { useApp } from '../state/AppState';
 
 /**
- * Harita seçimi: Pusula kartının çizeceği harita ve ışığı.
- * - 3B: kartın mevcut haritası. Bütün binalar 3B, arkadan takip kamerası.
- * - 8-bit: düz, renkli zemin üzerinde net güzergâh; yalnız duraklar özenle modellenmiş 3B
- *   yapılar. Haliç'te vapurlar, köprüde balıkçılar; durakta kamera yapının etrafında döner.
- * - Işık: saate göre (otomatik), gündüz ya da gece. İki haritada da geçerli.
- * Seçimler cihazda saklanır; yürüyüş ekranı karta `0x0D View` ve `0x0C Theme` ile bildirir.
+ * Kart haritası: Pusula'nın çizdiği haritayı tanıtır ve ışığını seçtirir.
+ * Kartta tek harita vardır; üç çerçevesi (yürüyüş, bütün rota, yakından) karttaki BOOT
+ * düğmesine çift basınca değişir. Işık cihazda saklanır; yürüyüş ekranı karta `0x0C Theme` ile bildirir.
  */
 export default function MapStyleScreen() {
-  const { profile, mapStyle, setMapStyle, mapLight, setMapLight } = useApp();
+  const { profile, mapLight, setMapLight } = useApp();
   const lang = contentLang(profile.lang);
 
   return (
@@ -23,30 +19,16 @@ export default function MapStyleScreen() {
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <Title>{TEXT.title[lang]}</Title>
         <Muted>{TEXT.lead[lang]}</Muted>
-        {CHOICES.map((c) => {
-          const active = mapStyle === c.style;
-          return (
-            <Pressable
-              key={c.style}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: active }}
-              accessibilityLabel={c.name[lang]}
-              onPress={() => setMapStyle(c.style)}
-              style={[styles.card, active && styles.cardActive]}
-            >
-              <Image source={c.image} style={styles.preview} />
-              <View style={styles.body}>
-                <View style={styles.head}>
-                  <Text style={styles.name}>{c.name[lang]}</Text>
-                  <View style={[styles.radio, active && styles.radioActive]}>
-                    {active && <View style={styles.radioDot} />}
-                  </View>
-                </View>
-                <Text style={styles.about}>{c.about[lang]}</Text>
-              </View>
-            </Pressable>
-          );
-        })}
+        {FRAMES.map((f) => (
+          <View key={f.name.en} style={styles.card}>
+            <Image source={f.image} style={styles.preview} />
+            <View style={styles.body}>
+              <Text style={styles.name}>{f.name[lang]}</Text>
+              <Text style={styles.about}>{f.about[lang]}</Text>
+            </View>
+          </View>
+        ))}
+        <Muted>{TEXT.button[lang]}</Muted>
         <Text style={styles.section}>{TEXT.light[lang]}</Text>
         <View style={styles.lights}>
           {LIGHTS.map((l) => (
@@ -54,17 +36,22 @@ export default function MapStyleScreen() {
           ))}
         </View>
         <Muted>{TEXT.lightHint[lang]}</Muted>
+        <Muted>© OpenStreetMap contributors (ODbL)</Muted>
         <Button label={TEXT.done[lang]} onPress={() => router.back()} />
       </ScrollView>
     </Screen>
   );
 }
 
-const TEXT: Record<'title' | 'lead' | 'done' | 'light' | 'lightHint', Record<'tr' | 'en', string>> = {
-  title: { tr: 'Harita seçimi', en: 'Choose the map' },
+const TEXT: Record<'title' | 'lead' | 'button' | 'done' | 'light' | 'lightHint', Record<'tr' | 'en', string>> = {
+  title: { tr: 'Kart haritası', en: 'Card map' },
   lead: {
-    tr: 'Pusulanın ekranında hangi harita çizilsin? Yürüyüş sırasında da değiştirebilirsin.',
-    en: 'Which map should the compass draw? You can change it during the walk too.',
+    tr: 'Pusula, İstanbul’un maketini çizer. Sen hep ekranın aynı noktasındasın, rota hep görünür.',
+    en: 'The compass draws a model of Istanbul. You are always at the same spot, and the route is always visible.',
+  },
+  button: {
+    tr: 'Karttaki düğmeye çift basınca görünüm değişir.',
+    en: 'Press the button on the card twice to change the view.',
   },
   done: { tr: 'Tamam', en: 'Done' },
   light: { tr: 'Işık', en: 'Light' },
@@ -80,29 +67,24 @@ const LIGHTS: { light: MapLight; name: Record<'tr' | 'en', string> }[] = [
   { light: 'night', name: { tr: 'Gece', en: 'Night' } },
 ];
 
-const CHOICES: {
-  style: MapStyle;
-  image: number;
-  name: Record<'tr' | 'en', string>;
-  about: Record<'tr' | 'en', string>;
-}[] = [
+const FRAMES: { image: number; name: Record<'tr' | 'en', string>; about: Record<'tr' | 'en', string> }[] = [
   {
-    style: 'normal',
-    image: require('../../assets/map-normal.png'),
-    name: { tr: '3B harita', en: '3D map' },
+    image: require('../../assets/map-walk.png'),
+    name: { tr: 'Yürüyüş', en: 'Walking' },
     about: {
-      tr: 'Bütün binalar 3B, arkadan takip kamerası. Binalar alçak durur; güzergâh ve konumun hep görünür.',
-      en: 'Every building in 3D, chase camera. Buildings stand low, so the route and your position always show.',
+      tr: 'Gidiş yönün yukarıda. Dönüş üstte, durak ve kalan yol altta.',
+      en: 'Your way ahead is up. The next turn is at the top, the stop and distance below.',
     },
   },
   {
-    style: 'solen',
-    image: require('../../assets/map-solen.png'),
-    name: { tr: '8-bit harita', en: '8-bit map' },
-    about: {
-      tr: 'Düz, renkli zeminde net güzergâh; yalnız duraklar 3B ve özenle modellenmiş: Ayasofya, Yeni Cami, Galata Köprüsü’nde balıkçılar, Haliç’te vapurlar. Durakta kamera yapının etrafında döner.',
-      en: 'A clear route on flat, colourful ground; only the stops rise in 3D, carefully modelled: Hagia Sophia, the New Mosque, anglers on Galata Bridge, ferries on the Golden Horn. At a stop the camera circles the building.',
-    },
+    image: require('../../assets/map-plan.png'),
+    name: { tr: 'Bütün rota', en: 'Whole route' },
+    about: { tr: 'Kuzey yukarıda, tarihi yapılar büyük.', en: 'North is up, with the historic places enlarged.' },
+  },
+  {
+    image: require('../../assets/map-portrait.png'),
+    name: { tr: 'Yakından', en: 'Close up' },
+    about: { tr: 'Durağın 3B modeli ağır ağır döner. Varınca kendiliğinden açılır.', en: 'The stop’s 3D model slowly turns. It opens by itself when you arrive.' },
   },
 ];
 
@@ -120,21 +102,8 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
     padding: 12,
   },
-  cardActive: { borderColor: colors.accent, backgroundColor: colors.accentSoft },
   preview: { width: 112, height: 112, borderRadius: 56, backgroundColor: '#0D1B2A' },
   body: { flex: 1, gap: 6 },
-  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   name: { fontSize: 19, fontWeight: '700', color: colors.ink, flexShrink: 1 },
   about: { fontSize: 14, lineHeight: 20, color: colors.muted },
-  radio: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: colors.line,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  radioActive: { borderColor: colors.accent },
-  radioDot: { width: 12, height: 12, borderRadius: 6, backgroundColor: colors.accent },
 });

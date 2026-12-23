@@ -3,12 +3,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import MapView, { Marker, Polyline } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { walkingRoute, type Coordinate } from '../../modules/rovia-directions';
+import type { Coordinate } from '../../modules/rovia-directions';
 import { Pressable } from '../components/Pressable';
 import { Button, DISPLAY_FONT, colors } from '../components/ui';
 import { findArea } from '../data/areas';
 import { contentLang } from '../i18n/langs';
 import { formatClock } from '../lib/geo';
+import { dayLine, saveDay } from '../lib/offlineRoutes';
 import type { DayPlan, LatLng, Poi } from '../lib/types';
 import { useApp } from '../state/AppState';
 
@@ -34,8 +35,12 @@ export default function PlanScreen() {
   const [mapReady, setMapReady] = useState(false);
   const [dayNo, setDayNo] = useState(plan[0]?.day ?? 1);
   const day = plan.find((d) => d.day === dayNo) ?? plan[0];
-  const start = useMemo<LatLng>(() => profile.stay ?? findArea(profile.stayArea), [profile.stay, profile.stayArea]);
-  const line = useWalkingLine(day, start);
+  const dayStart = day?.start;
+  const start = useMemo<LatLng>(
+    () => dayStart ?? profile.stay ?? findArea(profile.stayArea),
+    [dayStart, profile.stay, profile.stayArea],
+  );
+  const { line, saved } = useWalkingLine(day, start);
   const lineKey = `${day?.day}-${line.length}-${line[0]?.latitude}-${line[line.length - 1]?.longitude}`;
   const mapH = Math.round(height * 0.4);
   const [scrollY] = useState(() => new Animated.Value(0));
@@ -152,6 +157,8 @@ export default function PlanScreen() {
             {last && <Stat value={`${formatClock(day.stops[0].arriveAt)}–${formatClock(last.arriveAt + last.poi.visitMin)}`} label="🕘" />}
           </View>
 
+          <Text style={[styles.offline, saved === 'ready' && { color: colors.ok }]}>{OFFLINE[saved][lang]}</Text>
+
           <View style={styles.timeline}>
             {day.stops.map((s, i) => (
               <View key={s.poi.id}>
@@ -233,40 +240,58 @@ function Stat({ value, label }: { value: string; label: string }) {
   );
 }
 
-/** Sokakları izleyen yürüme yolu (Apple MapKit); gelene kadar ya da bulunamazsa duraklar arası düz çizgi. */
-function useWalkingLine(day: DayPlan | undefined, start: LatLng): Coordinate[] {
+type Saved = 'saving' | 'ready' | 'partial';
+const OFFLINE: Record<Saved, Record<'tr' | 'en', string>> = {
+  saving: { tr: 'Yollar telefona kaydediliyor…', en: 'Saving the paths to your phone…' },
+  ready: { tr: '✓ Yollar telefonda, internetsiz de çalışır', en: '✓ Paths are on your phone and work offline' },
+  partial: {
+    tr: 'Yolların bir kısmı kaydedilemedi. İnternet varken bu ekranı yeniden aç.',
+    en: 'Some paths could not be saved. Open this screen again when you are online.',
+  },
+};
+
+/** Sokakları izleyen yürüme yolu, telefona kaydedilerek; gelene kadar duraklar arası düz çizgi. */
+function useWalkingLine(day: DayPlan | undefined, start: LatLng): { line: Coordinate[]; saved: Saved } {
   const points = useMemo(
     () => (day ? [toCoord(start), ...day.stops.map((s) => toCoord(s.poi))] : []),
     [day, start],
   );
   const key = points.map((p) => `${p.latitude.toFixed(5)},${p.longitude.toFixed(5)}`).join('|');
-  const [route, setRoute] = useState<{ key: string; line: Coordinate[] } | null>(null);
+  const [route, setRoute] = useState<{ key: string; line: Coordinate[]; saved: Saved } | null>(null);
 
   useEffect(() => {
+    if (!day) return;
     let live = true;
     let retry: ReturnType<typeof setTimeout> | undefined;
     // Ekran açılırken (fotoğraflar, harita, AI cevabı aynı anda yüklenirken) Apple'ın yol
     // servisi ilk isteklere cevap vermeyebiliyor: artan aralıklarla üç kez daha dene.
     const DELAYS = [1500, 4000, 8000];
-    const load = (attempt: number) =>
-      walkingRoute(points).then((r) => {
-        if (!live) return;
-        if (r) setRoute({ key, line: r.line });
-        else if (attempt < DELAYS.length) retry = setTimeout(() => load(attempt + 1), DELAYS[attempt]);
-      });
-    load(0);
+    const show = async (settled: boolean) => {
+      const { line, ready } = await dayLine(day, start);
+      if (live) setRoute({ key, line, saved: ready ? 'ready' : settled ? 'partial' : 'saving' });
+    };
+    const load = async (attempt: number) => {
+      const all = await saveDay(day, start);
+      if (!live) return;
+      const last = all || attempt >= DELAYS.length;
+      await show(last);
+      if (live && !last) retry = setTimeout(() => load(attempt + 1), DELAYS[attempt]);
+    };
+    // Önce telefonda ne varsa o, ardından eksikler.
+    show(false).then(() => load(0));
     return () => {
       live = false;
       clearTimeout(retry);
     };
-    // points, key'den türetilir.
+    // day ve start, key'e yansır.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
-  return route?.key === key ? route.line : points;
+  return route?.key === key ? route : { line: points, saved: 'saving' };
 }
 
 const styles = StyleSheet.create({
+  offline: { marginTop: 14, fontSize: 13, lineHeight: 18, fontWeight: '600', color: colors.muted },
   root: { flex: 1, backgroundColor: colors.bg },
 
   back: {

@@ -6,8 +6,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../state/AppState';
 import { DISPLAY_FONT, colors } from './ui';
 
-/** Seyahat tercihleri akışındaki adım sayısı (tarihler, ilgi alanları). */
-export const TRIP_STEPS = 3;
+/** Seyahat tercihleri akışındaki adım sayısı (tarihler, semtler). */
+export const TRIP_STEPS = 2;
+/** Kendi rotasını kuranlar için (ardından ilgi alanları ve kalınan yer). */
+export const OWN_TRIP_STEPS = 4;
 
 /** Anton'da Kiril ve Arap harfi yok: bu dillerde başlık sistem yazı tipinde kalır. */
 const NO_DISPLAY_FONT = ['ru', 'ar'];

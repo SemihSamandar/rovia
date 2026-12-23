@@ -1,14 +1,18 @@
 import { api } from '../../convex/_generated/api';
 import { findArea } from '../data/areas';
 import { POIS } from '../data/pois';
+import { assignDays } from '../data/readyRoutes';
+import { contentLang } from '../i18n/langs';
 import { convexClient } from './convexClient';
-import { discoverPlaces, nearCurated } from './discover';
+import { canFallBack, curatedWithin, discoverPlaces, nearCurated, reachFor } from './discover';
+import { distance } from './geo';
 import { prepareAnnouncements, prepareDiscoveredNarration, prepareNarration, pruneNarration } from './narrationAudio';
+import { savePlan } from './offlineRoutes';
 import { planner, scheduleDay } from './planner';
 import type { DayPlan, Poi, Profile } from './types';
 
 /**
- * Rotayı hazırlar. İstanbul'un elle yazılmış duraklarının kapsadığı yerde: önce duraklar
+ * Rotayı hazırlar. Seçilen yerin 1,5 km çevresinde yeterince hazır durak varsa: önce duraklar
  * (yapay zekâ, olmazsa yerel planlayıcı), ardından her durağın seslendirilmiş anlatımı.
  * Başka her yerde: yapay zekâ yakındaki gerçek gezilecek yerleri bulur, konumları Apple
  * Haritalar'da doğrulanır, günleri yerel planlayıcı dizer; anlatımı yapay zekâ yazar ve
@@ -20,8 +24,15 @@ import type { DayPlan, Poi, Profile } from './types';
  */
 export async function planTrip(profile: Profile, label?: string): Promise<{ plan: DayPlan[]; source: 'ai' | 'local' }> {
   const start = profile.stay ?? findArea(profile.stayArea);
-  if (!nearCurated(start)) {
-    const pois = await discoverPlaces(profile, start, label);
+  const pois = nearCurated(start, profile.days)
+    ? null
+    : await discoverPlaces(profile, start, label).catch((e) => {
+        // İstanbul'da internet ya da sunucu yoksa hazır duraklar hiç yoktan iyidir.
+        if (!canFallBack(start)) throw e;
+        console.warn('Yakında yer bulunamadı, hazır duraklar kullanılıyor:', e);
+        return null;
+      });
+  if (pois) {
     const plan = await planner.plan(profile, pois, start);
     let voiced = plan;
     try {
@@ -42,6 +53,27 @@ export async function planTrip(profile: Profile, label?: string): Promise<{ plan
   return { plan: await withAnnouncements(voiced, profile), source };
 }
 
+/**
+ * Seçilen hazır semt rotalarından plan: gün başına bir semt. Yapay zekâ gerekmez; internet yoksa da
+ * çalışır (o zaman anlatımı cihaz sesi okur).
+ */
+export async function planReady(profile: Profile, routeIds: string[]): Promise<DayPlan[]> {
+  const lang = contentLang(profile.lang);
+  const byId = new Map(POIS.map((p) => [p.id, p]));
+  const plan = assignDays(routeIds, profile.arrival).map((r, i): DayPlan => {
+    const pois = r.stops.map((id) => byId.get(id)).filter((p): p is Poi => !!p);
+    const start = { lat: pois[0].lat, lng: pois[0].lng };
+    return { day: i + 1, approved: false, title: r.name[lang], summary: r.about[lang], start, stops: scheduleDay(pois, start) };
+  });
+  let voiced = plan;
+  try {
+    voiced = await prepareNarration(plan, profile);
+  } catch (e) {
+    console.warn('Seslendirilmiş anlatım hazırlanamadı, cihaz sesi kullanılacak:', e);
+  }
+  return withAnnouncements(voiced, profile);
+}
+
 /** Duyuruları ekler (olmazsa cihaz sesi okur) ve eski rotaların seslerini temizler. */
 async function withAnnouncements(plan: DayPlan[], profile: Profile): Promise<DayPlan[]> {
   let out = plan;
@@ -55,6 +87,8 @@ async function withAnnouncements(plan: DayPlan[], profile: Profile): Promise<Day
   } catch {
     // önemsiz
   }
+  // Yürüme yolları da telefona: beklenmez, plan ekranı durumu gösterir.
+  savePlan(out, (d) => d.start ?? profile.stay ?? findArea(profile.stayArea)).catch(() => undefined);
   return out;
 }
 
@@ -87,9 +121,14 @@ async function planStops(profile: Profile): Promise<{ plan: DayPlan[]; source: '
         start,
       ),
     }));
+    // Sunucu bütün hazır mekânları görür: seçilen semtten kopan rotayı kabul etme.
+    const reach = reachFor(profile.days);
+    if (nearCurated(start, profile.days) && plan.some((d) => d.stops.some((s) => distance(start, s.poi) > reach)))
+      throw new Error('rota seçilen semtin dışına taştı');
     return { plan, source: 'ai' };
   } catch (e) {
     console.warn('Yapay zekâ rotası alınamadı, yerel planlayıcı kullanılıyor:', e);
-    return { plan: await planner.plan(profile, POIS, start), source: 'local' };
+    const close = curatedWithin(start, reachFor(profile.days));
+    return { plan: await planner.plan(profile, close.length >= profile.days ? close : POIS, start), source: 'local' };
   }
 }

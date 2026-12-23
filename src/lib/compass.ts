@@ -1,5 +1,6 @@
 import { PermissionsAndroid, Platform } from 'react-native';
 import { BleManager, type Device, type Subscription } from 'react-native-ble-plx';
+import { INTERESTS, type Interest } from './types';
 
 /**
  * ROVIA pusula cihazı (ESP32) ile BLE iletişimi.
@@ -29,24 +30,22 @@ export enum MsgType {
   View = 0x0d,
   // 0x0E–0x14: kartın SD kartındaki anlatım dosyaları (v0.7).
   Story = 0x15,
+  Place = 0x16,
 }
 
 /**
- * Kartın harita görünümü (0x0D, v0.6). Pusula–Seyir firmware'i Tarihi Yarımada'yı 3B çizer:
- * Seyir = Seyir.html takip kamerası (arkadan, sokak hizasında); Walk/Detail/Overview = yukarıdan.
- * Solen (v0.8) = düz zeminde net güzergâh, yalnız duraklar özenle modellenmiş 3B yapılar,
- * durakta yapının etrafında dönen kamera. Eski firmware bu değeri yok sayar ve önceki görünümde kalır.
+ * Kartın harita çerçevesi (0x0D, v0.9). Kartta tek harita vardır; bunlar aynı haritanın üç çerçevesidir.
+ * Kullanıcı karttaki BOOT düğmesine çift basarak da değiştirir.
  */
 export enum CardView {
+  /** Yürüyüş: kişi hep ekranın aynı noktasında, gidiş yönü yukarıda. */
   Walk = 0,
-  Detail = 1,
+  /** Sıradaki durak yakından, etrafında ağır ağır dönerek. */
+  Portrait = 1,
+  /** Bütün rota, kuzey yukarıda. */
   Overview = 2,
-  Seyir = 3,
-  Solen = 4,
 }
 
-/** Kart haritası seçimi (harita seçim ekranı): mevcut 3B harita ya da düz, renkli "8-bit" harita (View Solen). */
-export type MapStyle = 'normal' | 'solen';
 /** Kart haritasının ışığı: saate göre (auto), hep gündüz ya da hep gece (0x0C Theme). */
 export type MapLight = 'auto' | 'day' | 'night';
 
@@ -234,9 +233,48 @@ export function encodeHaptic(kind: Haptic): string {
   return toBase64([MsgType.Haptic, kind]);
 }
 
-/** Anlatım telefonda başladı/bitti (0x15, v0.8): Şölen haritasında kamera bu sürede durağın etrafında döner. */
+/** Anlatım telefonda başladı/bitti (0x15, v0.8): kart bu sürede durağı yakından gösterir. */
 export function encodeStory(on: boolean): string {
   return toBase64([MsgType.Story, on ? 1 : 0]);
+}
+
+/** Karta bildirilen yer (0x16, v0.9): günün durağı ya da aralardaki öneri. */
+export interface CardPlace {
+  at: MapPoint;
+  kind: Interest;
+  name: string;
+  /** Bugünün durağı mı (kartta daha büyük iğne). */
+  stop: boolean;
+}
+export const PLACES_MAX = 40;
+const PLACE_NAME_BYTES = 40;
+
+/** [type][index u8][count u8][kind u8][flags u8][x i16][z i16][ad UTF-8]; ad harf ortasından kesilmez. */
+export function encodePlace(index: number, count: number, p: CardPlace): string {
+  const name: number[] = [];
+  for (const ch of p.name) {
+    const bytes = utf8(ch);
+    if (name.length + bytes.length > PLACE_NAME_BYTES) break;
+    name.push(...bytes);
+  }
+  return toBase64([
+    MsgType.Place,
+    index,
+    count,
+    Math.max(0, INTERESTS.indexOf(p.kind)),
+    p.stop ? 1 : 0,
+    ...mapI16(p.at.x),
+    ...mapI16(p.at.z),
+    ...name,
+  ]);
+}
+
+function utf8(ch: string): number[] {
+  const c = ch.codePointAt(0) ?? 63;
+  if (c < 0x80) return [c];
+  if (c < 0x800) return [0xc0 | (c >> 6), 0x80 | (c & 63)];
+  if (c < 0x10000) return [0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63)];
+  return [0xf0 | (c >> 18), 0x80 | ((c >> 12) & 63), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63)];
 }
 
 async function requestAndroidPermissions(): Promise<boolean> {
@@ -367,6 +405,17 @@ class CompassClient {
     for (let i = 0; i < pts.length; i += per) {
       if (!this.device) return;
       await this.write(encodeRouteData(i, pts.slice(i, i + per)));
+    }
+  }
+
+  /** Günün durakları ve aralardaki öneriler; kart adlarını ve simgelerini haritada gösterir. */
+  async sendPlaces(places: CardPlace[]) {
+    if (!this.device) return;
+    const list = places.slice(0, PLACES_MAX);
+    logCompass('tx', `Places ${list.length} yer`);
+    for (let i = 0; i < list.length; i++) {
+      if (!this.device) return;
+      await this.write(encodePlace(i, list.length, list[i]));
     }
   }
 

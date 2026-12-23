@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import MapView, { Marker, Polyline } from 'react-native-maps';
 import { walkingRoute, type Coordinate, type WalkingRoute } from '../../modules/rovia-directions';
-import { Button, Muted, Screen, colors } from '../components/ui';
+import { Button, Chip, Muted, Screen, colors } from '../components/ui';
 import { routeForCard, themeForHour, toMap } from '../lib/cardMap';
 import {
   CardView,
@@ -17,10 +17,13 @@ import {
   ROUTE_MAX_POINTS,
   Turn,
   type ButtonEvent,
+  type CardPlace,
   type CompassEvent,
 } from '../lib/compass';
+import { findArea } from '../data/areas';
 import { nextStopLine, storyFor } from '../data/narration';
 import { bearing, destination, distance, formatDistance } from '../lib/geo';
+import { offlineLeg, offlineLegNear } from '../lib/offlineRoutes';
 import { NAV_CAMERA, nextManeuver, stepIndices, TURN_GLYPH } from '../lib/navigation';
 import type { LatLng } from '../lib/types';
 import { contentLang, contentSpeech } from '../i18n/langs';
@@ -31,12 +34,12 @@ import { useApp } from '../state/AppState';
  * 02 YÜRÜ + 03 DİNLE
  * Adım adım yürüme navigasyonu: Apple'ın rotası ve talimatları, gidiş yönüne dönen harita.
  * Pusulaya sıradaki durağa giden rotayı, konumu ve sıradaki manevrayı yollar; kart Tarihi
- * Yarımada'nın gömülü haritasından 3D sokak sahnesini (Seyir görünümü) kendisi çizer.
+ * Yarımada'nın gömülü haritasından maket haritayı kendisi çizer.
  * Yapıya yaklaşınca hikâye kulaklıktan kendi dilinde başlar (arama yok, dokunma yok).
  * Anlatımlar uygulamayla birlikte gelir; internet çekmese de çalışır.
  */
 export default function WalkScreen() {
-  const { t, plan, profile, mapStyle, mapLight } = useApp();
+  const { t, plan, profile, mapLight, setMapLight } = useApp();
   const { day } = useLocalSearchParams<{ day: string }>();
   const stops = useMemo(() => plan.find((d) => String(d.day) === day)?.stops ?? [], [plan, day]);
   const lang = contentLang(profile.lang);
@@ -61,6 +64,11 @@ export default function WalkScreen() {
   const toldStory = useRef(new Set<string>());
 
   const target = stops[index]?.poi;
+  // Günün başladığı yer: ilk durağa giden kayıtlı yolun başı (offlineRoutes ile aynı kimlik).
+  const startPoint = useMemo(() => {
+    const p = plan.find((d) => String(d.day) === day)?.start ?? profile.stay ?? findArea(profile.stayArea);
+    return { id: `start@${p.lat.toFixed(5)},${p.lng.toFixed(5)}`, lat: p.lat, lng: p.lng };
+  }, [plan, day, profile.stay, profile.stayArea]);
   // Konum ilk kez bilindiğinde karta düz çizgi rotası gidebilsin diye (her adımda değil).
   const posKnown = pos !== null;
   const dist = pos && target ? distance(pos, target) : null;
@@ -100,7 +108,7 @@ export default function WalkScreen() {
     heading: 0,
   });
 
-  // Anlatım bitti ya da kesildi: kart (Şölen haritası) takip kamerasına dönsün.
+  // Anlatım bitti ya da kesildi: kart yürüyüş görünümüne dönsün.
   const storyEnded = useCallback(() => {
     if (compass.connected) compass.sendStory(false).catch(() => undefined);
   }, []);
@@ -190,11 +198,24 @@ export default function WalkScreen() {
     );
   }, [pos, heading]);
 
-  // İki harita: mevcut 3B (Seyir takip kamerası) ya da düz, renkli "8-bit" harita.
-  const sentView = mapStyle === 'solen' ? CardView.Solen : CardView.Seyir;
+  // Kart bağlanınca yürüyüş çerçevesiyle başlar; sonrası karttaki BOOT düğmesinde.
   useEffect(() => {
-    if (compassState === 'on' && compass.connected) compass.sendView(sentView).catch(() => undefined);
-  }, [compassState, sentView]);
+    if (compassState === 'on' && compass.connected) compass.sendView(CardView.Walk).catch(() => undefined);
+  }, [compassState]);
+  // Günün durakları ve öteki günlerin önerileri: kart hepsini adı ve simgesiyle gösterir.
+  const cardPlaces = useMemo<CardPlace[]>(() => {
+    const today = new Set(stops.map((s) => s.poi.id));
+    const rest = plan.flatMap((d) => d.stops).filter((s) => !today.has(s.poi.id));
+    return [...stops, ...rest].map((s) => ({
+      at: toMap(s.poi),
+      kind: s.poi.category,
+      name: s.poi.name[lang],
+      stop: today.has(s.poi.id),
+    }));
+  }, [stops, plan, lang]);
+  useEffect(() => {
+    if (compassState === 'on' && compass.connected) compass.sendPlaces(cardPlaces).catch(() => undefined);
+  }, [compassState, cardPlaces]);
   // Işık: harita seçim ekranından gündüz ya da gece; "otomatik"te günün saatine göre.
   const cardTheme = useCallback(
     () => (mapLight === 'day' ? Theme.Day : mapLight === 'night' ? Theme.Night : themeForHour(new Date().getHours())),
@@ -237,13 +258,24 @@ export default function WalkScreen() {
   useEffect(() => {
     if (remaining.length < 2) return;
     let live = true;
-    walkingRoute(remaining.map((p) => ({ latitude: p.lat, longitude: p.lng }))).then((r) => {
-      if (live && r) setRestLegs({ index, line: r.line });
+    (async () => {
+      const online = await walkingRoute(remaining.map((p) => ({ latitude: p.lat, longitude: p.lng })));
+      if (online) return online.line;
+      // İnternet yok: telefondaki bacaklar; biri eksikse orası düz çizgi.
+      const line: Coordinate[] = [];
+      const left = stops.slice(index).map((s) => s.poi);
+      for (let i = 1; i < left.length; i++) {
+        const leg = await offlineLeg(left[i - 1], left[i]);
+        line.push(...(leg?.line ?? [left[i - 1], left[i]].map((p) => ({ latitude: p.lat, longitude: p.lng }))));
+      }
+      return line;
+    })().then((line) => {
+      if (live) setRestLegs({ index, line });
     });
     return () => {
       live = false;
     };
-  }, [index, remaining]);
+  }, [index, remaining, stops]);
 
   // Sıradaki durağa giden bacak: durak değişince ya da 60 m yürüyünce yeniden.
   useEffect(() => {
@@ -251,22 +283,31 @@ export default function WalkScreen() {
     const asked = firstLegAsked.current;
     // Demoda rota durak başına bir kez alınır (sanal yürüyüş o çizgiyi izler).
     if (asked && asked.index === index && (demo || distance(asked.from, pos) < 60)) return;
-    firstLegAsked.current = { index, from: pos };
-    let live = true;
+    // Yeni konum gelince iptal edilmez (GPS saniyede bir gelir); yalnız daha yeni istek geçersiz kılar.
+    const ask = { index, from: pos };
+    firstLegAsked.current = ask;
     const next = remaining[0];
+    const from = stops[index - 1]?.poi ?? startPoint;
+    // Önceki duraktan buraya telefonda kayıtlı yol, yakınından geçiyorsan. Eldeki yolu bozmaz.
+    const applySaved = async () => {
+      const saved = target ? await offlineLegNear(from, target, pos) : null;
+      if (!saved || firstLegAsked.current !== ask) return;
+      setFirstLeg((cur) => (cur?.index === index ? cur : { index, route: saved }));
+    };
+    // Gerçek yürüyüşte kayıtlı yol hemen görünür, internet varsa Apple'ınki yerine geçer.
+    // Demoda sanal yürüyüş çizgiyi izler: çizgi ortada değişmesin, yalnız internet yoksa.
+    if (!demo) applySaved().catch(() => undefined);
     walkingRoute([
       { latitude: pos.lat, longitude: pos.lng },
       { latitude: next.lat, longitude: next.lng },
     ]).then((r) => {
-      if (live && r) {
+      if (firstLegAsked.current !== ask) return;
+      if (r) {
         warned.current.clear();
         setFirstLeg({ index, route: r });
-      }
+      } else if (demo) applySaved().catch(() => undefined);
     });
-    return () => {
-      live = false;
-    };
-  }, [pos, index, remaining, demo]);
+  }, [pos, index, remaining, demo, stops, target, startPoint]);
 
   // Demo yürüyüşü: saniyede bir, rota boyunca DEMO_SPEED m ilerler; yön bulunduğu parçanın yönü.
   // Durağa varınca anlatım bitene kadar bekler, sonra sıradaki durağa geçer.
@@ -350,7 +391,7 @@ export default function WalkScreen() {
     latest.current = { pos, remaining, route, heading };
   }, [pos, remaining, route, heading]);
 
-  // Kart (Seyir görünümü) sahneyi gömülü Tarihi Yarımada haritasından kendisi çizer: ona yalnızca
+  // Kart sahneyi gömülü Tarihi Yarımada haritasından kendisi çizer: ona yalnızca
   // sıradaki durağa giden rotayı, konumu ve renk temasını yolla. Rota gelene kadar düz çizgi.
   const cardLine = legRoute?.line ?? null;
   useEffect(() => {
@@ -384,7 +425,7 @@ export default function WalkScreen() {
       // Mevsimlik, samimi anlatım; yapının sağda mı solda mı kaldığı yürüme yönüne göre.
       // Rota hazırlanırken indirilen ses (OpenRouter ses modeli) varsa o çalar; yoksa cihaz sesi.
       const text = storyFor(target, lang, { from: latest.current.pos, walkHeading: latest.current.heading });
-      // Şölen haritası: anlatım boyunca kartın kamerası durağın etrafında döner.
+      // Anlatım boyunca kart durağı yakından gösterir.
       if (compass.connected) compass.sendStory(true).catch(() => undefined);
       narrate({
         audio: stops[index]?.audio,
@@ -463,12 +504,14 @@ export default function WalkScreen() {
         </View>
       </View>
       {compassState === 'missing' && <Muted>{t.compassMissing}</Muted>}
-      <Button
-        label={`${MAP_LABEL.title[lang]}: ${MAP_LABEL[mapStyle][lang]} · ${LIGHT_LABEL[mapLight][lang]}`}
-        onPress={() => router.push('/map-style')}
-        variant="ghost"
-        arrow
-      />
+      <View style={styles.lights}>
+        <Text style={styles.lightsLabel} onPress={() => router.push('/map-style')}>
+          {MAP_LABEL[lang]} ›
+        </Text>
+        {(['auto', 'day', 'night'] as const).map((l) => (
+          <Chip key={l} label={LIGHT_LABEL[l][lang]} active={mapLight === l} onPress={() => setMapLight(l)} />
+        ))}
+      </View>
       {error && <Text style={{ color: colors.accent }}>{error}</Text>}
 
       {maneuver && (
@@ -553,11 +596,7 @@ export default function WalkScreen() {
 
 const ROUTE_COLOR = '#1A73E8';
 /** Harita seçim düğmesinin etiketi (seçim ekranı: map-style). */
-const MAP_LABEL: Record<'title' | 'normal' | 'solen', Record<'tr' | 'en', string>> = {
-  title: { tr: 'Kart haritası', en: 'Card map' },
-  normal: { tr: '3B', en: '3D' },
-  solen: { tr: '8-bit', en: '8-bit' },
-};
+const MAP_LABEL: Record<'tr' | 'en', string> = { tr: 'Kart haritası', en: 'Card map' };
 const LIGHT_LABEL: Record<'auto' | 'day' | 'night', Record<'tr' | 'en', string>> = {
   auto: { tr: 'Otomatik', en: 'Auto' },
   day: { tr: 'Gündüz', en: 'Day' },
@@ -592,6 +631,8 @@ function trimToPosition(line: Coordinate[] | null, pos: LatLng, stop: LatLng): C
 }
 
 const styles = StyleSheet.create({
+  lights: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  lightsLabel: { fontSize: 15, fontWeight: '600', color: colors.ink, marginRight: 4 },
   scroll: { gap: 14, paddingBottom: 32 },
   map: { height: 300, borderRadius: 18, marginBottom: 10 },
   guide: {

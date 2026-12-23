@@ -14,6 +14,7 @@ export const AREAS: Area[] = [
   { id: 'sirkeci', name: 'Sirkeci', lat: 41.0147, lng: 28.9765, near: ['sirkeci', 'gulhane'] },
   { id: 'beyazit', name: 'Beyazıt', lat: 41.0103, lng: 28.9662, near: ['kapalicarsi', 'beyazit'] },
   { id: 'galata', name: 'Galata · Karaköy', lat: 41.0247, lng: 28.9745, near: ['galata-kulesi'] },
+  { id: 'balat', name: 'Fener · Balat', lat: 41.0305, lng: 28.949, near: ['patrikhane', 'demir-kilise'] },
 ];
 
 /** Bir noktaya en yakın semt (haritadan seçilen konumu adlandırmak için). */
