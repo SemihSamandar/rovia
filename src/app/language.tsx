@@ -51,7 +51,7 @@ export default function LanguageScreen() {
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 12 }]}>
-      <Text style={styles.logo}>SOFRAM</Text>
+      <Text style={styles.logo}>ROVIA</Text>
       <Text style={styles.title}>{t.chooseLang}</Text>
 
       <ScrollView style={styles.list} contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false}>

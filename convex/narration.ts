@@ -269,7 +269,7 @@ async function speak(apiKey: string, model: string, voice: string, lang: 'tr' | 
     const res = await fetch('https://openrouter.ai/api/v1/audio/speech', {
       method: 'POST',
       signal: abort.signal,
-      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', 'X-Title': 'SOFRAM' },
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', 'X-Title': 'ROVIA' },
       body: JSON.stringify({
         model,
         input,

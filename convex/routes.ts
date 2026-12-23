@@ -116,7 +116,7 @@ export const generate = action({
       res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
         method: 'POST',
         signal: abort.signal,
-        headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'X-Title': 'SOFRAM' },
+        headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'X-Title': 'ROVIA' },
         body: JSON.stringify({
           model,
           max_tokens: 4000,

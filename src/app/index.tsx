@@ -51,7 +51,7 @@ export default function OnboardingScreen() {
       </View>
 
       <View style={[styles.bottom, { paddingBottom: insets.bottom + 12 }]}>
-        <Text style={styles.logo}>SOFRAM</Text>
+        <Text style={styles.logo}>ROVIA</Text>
         <Text style={styles.tagline}>{t.onb2Title}</Text>
 
         <View style={styles.footer}>

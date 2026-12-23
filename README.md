@@ -1,7 +1,7 @@
 # ROVIA
 
 **Başını kaldır. Şehri keşfet.**
-Yapay zekâ destekli kültür ve keşif pusulası — *SOFRAM ekibi*.
+Yapay zekâ destekli kültür ve keşif pusulası — *ROVIA ekibi*.
 
 Telefon düşünür, pusula gösterir, kulak dinler:
 

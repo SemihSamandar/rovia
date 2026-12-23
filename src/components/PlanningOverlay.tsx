@@ -130,7 +130,7 @@ export function PlanningOverlay({ visible }: { visible: boolean }) {
   return (
     <Modal visible={visible} animationType="fade" statusBarTranslucent>
       <View style={styles.root} accessibilityLiveRegion="polite">
-        <Text style={styles.logo}>SOFRAM</Text>
+        <Text style={styles.logo}>ROVIA</Text>
 
         <View style={styles.stage}>
           {/* Eskizin arkasında sofra kırmızısının açık tonunda sıcak bir hale */}
