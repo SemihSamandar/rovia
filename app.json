@@ -10,6 +10,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.sofram.rovia",
       "infoPlist": {
+        "CFBundleDisplayName": "Rovia",
         "NSLocationWhenInUseUsageDescription": "ROVIA rotanızı ve yakındaki yapıları göstermek için konumunuzu kullanır.",
         "NSMicrophoneUsageDescription": "Sofra modunda esnafın konuşmasını çevirmek için mikrofon kullanılır.",
         "ITSAppUsesNonExemptEncryption": false
