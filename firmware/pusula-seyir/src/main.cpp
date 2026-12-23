@@ -11,6 +11,16 @@
 #include "esp_psram.h"
 // From esp_private/esp_psram_extram.h, whose other declarations clash with Arduino.
 extern "C" esp_err_t esp_psram_extram_add_to_heap_allocator(void);
+#include "esp_private/startup_internal.h"
+// PSRAM has to start while only core 0 runs: esp_psram_init() turns the cache off,
+// and in setup() the other core may then fetch code from flash and panic (cache
+// error, or the interrupt watchdog). The Arduino libraries here do not start it
+// themselves (no CONFIG_SPIRAM_BOOT_INIT), so it is done in the core init stage,
+// where the second core waits in IRAM. panel::beginFront() adds it to the heap.
+ESP_SYSTEM_INIT_FN(pusula_psram,CORE,BIT(0),99){
+  if(!esp_psram_is_initialized())esp_psram_init();
+  return ESP_OK;
+}
 #include "esp_cache.h"
 #include "esp_heap_caps.h"
 #include "atlas.h"
