@@ -135,3 +135,33 @@ export const INTEREST_TEXT: Record<Lang, Text> = {
     },
   },
 };
+
+/**
+ * Seçim ekranındaki kutular: on iki ilgi alanı altı kutuda. Her kutunun ilk üyesi simgesini
+ * verir; seçilince bütün üyeleri seçilir. Alanların kendisi (mekân verisi, pusula simgeleri,
+ * sunucu) değişmez.
+ */
+export const INTEREST_GROUPS: readonly (readonly Interest[])[] = [
+  ['history', 'architecture'],
+  ['museum', 'art'],
+  ['food', 'coffee'],
+  ['market'],
+  ['sea', 'nature', 'view'],
+  ['night', 'fun'],
+];
+
+/** Birleşen kutuların adı (ilk üyeye göre); tek üyeli kutu alanın kendi adını taşır. */
+const GROUP_LABEL: Record<Lang, Partial<Record<Interest, string>>> = {
+  tr: { history: 'Tarih & mimari', museum: 'Müze & sanat', food: 'Yemek & kahve', sea: 'Boğaz & manzara', night: 'Eğlence & gece' },
+  en: { history: 'History & architecture', museum: 'Museums & art', food: 'Food & coffee', sea: 'Bosphorus & views', night: 'Fun & nightlife' },
+  de: { history: 'Geschichte & Architektur', museum: 'Museen & Kunst', food: 'Essen & Kaffee', sea: 'Bosporus & Aussicht', night: 'Spaß & Nachtleben' },
+  fr: { history: 'Histoire & architecture', museum: 'Musées & art', food: 'Cuisine & café', sea: 'Bosphore & panoramas', night: 'Loisirs & vie nocturne' },
+  es: { history: 'Historia y arquitectura', museum: 'Museos y arte', food: 'Comida y café', sea: 'Bósforo y vistas', night: 'Ocio y vida nocturna' },
+  it: { history: 'Storia e architettura', museum: 'Musei e arte', food: 'Cibo e caffè', sea: 'Bosforo e panorami', night: 'Svago e vita notturna' },
+  ru: { history: 'История и архитектура', museum: 'Музеи и искусство', food: 'Еда и кофе', sea: 'Босфор и виды', night: 'Развлечения и ночная жизнь' },
+  ar: { history: 'التاريخ والعمارة', museum: 'المتاحف والفن', food: 'الطعام والقهوة', sea: 'البوسفور والمناظر', night: 'الترفيه والحياة الليلية' },
+};
+
+export function groupLabel(lang: Lang, group: readonly Interest[]): string {
+  return GROUP_LABEL[lang][group[0]] ?? INTEREST_TEXT[lang].label[group[0]];
+}
