@@ -1,31 +1,29 @@
 import * as Location from 'expo-location';
-import { router, useLocalSearchParams } from 'expo-router';
+import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import MapView, { Marker, Polyline } from 'react-native-maps';
 import { walkingRoute, type Coordinate, type WalkingRoute } from '../../modules/rovia-directions';
-import { Button, Chip, Muted, Screen, colors } from '../components/ui';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Pressable } from '../components/Pressable';
+import { Button, Muted, Screen, colors } from '../components/ui';
 import { routeForCard, themeForHour, toMap } from '../lib/cardMap';
 import {
   CardView,
   compass,
-  compassEvents,
   Haptic,
-  Theme,
   logCompass,
-  onCompassEvent,
   ROUTE_MAX_POINTS,
   Turn,
   type ButtonEvent,
   type CardPlace,
-  type CompassEvent,
 } from '../lib/compass';
 import { findArea } from '../data/areas';
 import { nextStopLine, storyFor } from '../data/narration';
 import { BESIDE_M, besideStop } from '../lib/arrival';
 import { bearing, destination, distance, formatDistance } from '../lib/geo';
 import { offlineLeg, offlineLegNear } from '../lib/offlineRoutes';
-import { NAV_CAMERA, nextManeuver, stepIndices, TURN_GLYPH } from '../lib/navigation';
+import { nextManeuver, stepIndices } from '../lib/navigation';
 import type { LatLng } from '../lib/types';
 import { contentLang, contentSpeech } from '../i18n/langs';
 import { isNarrating, narrate, stopNarration } from '../lib/narrator';
@@ -40,10 +38,12 @@ import { useApp } from '../state/AppState';
  * Anlatımlar uygulamayla birlikte gelir; internet çekmese de çalışır.
  */
 export default function WalkScreen() {
-  const { t, plan, profile, mapLight, setMapLight } = useApp();
+  const { t, plan, profile } = useApp();
   const { day } = useLocalSearchParams<{ day: string }>();
   const stops = useMemo(() => plan.find((d) => String(d.day) === day)?.stops ?? [], [plan, day]);
   const lang = contentLang(profile.lang);
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
 
   const [index, setIndex] = useState(0);
   const [pos, setPos] = useState<LatLng | null>(null);
@@ -59,10 +59,6 @@ export default function WalkScreen() {
   }, [demo]);
   const [paused, setPaused] = useState(false);
   const [compassState, setCompassState] = useState<'off' | 'on' | 'missing'>('off');
-  // Telefon–pusula olay günlüğü (demo sırasında izlemek için).
-  const [showLog, setShowLog] = useState(false);
-  const [events, setEvents] = useState<CompassEvent[]>(() => compassEvents());
-  useEffect(() => onCompassEvent(() => setEvents(compassEvents())), []);
   const [error, setError] = useState<string | null>(null);
   const toldStory = useRef(new Set<string>());
 
@@ -215,21 +211,53 @@ export default function WalkScreen() {
     };
   }, []);
 
-  // Telefondaki harita: navigasyon kamerası (konum ortada, yön yukarı, eğik).
+  // Telefondaki harita: düz (eğimsiz, 3B değil), konum ortada, gidiş yönü yukarı.
+  // Konum saniyede bir gelir; harita aradaki yolu kare kare kayarak geçer (dur-kalk değil).
+  // Apple haritasının kendi animasyonu yeni mimaride süreyi yok sayıp kısa bir kayış yapıyor.
+  const cam = useRef<{ from: Cam; to: Cam; t0: number; raf: number | null } | null>(null);
   useEffect(() => {
     if (!pos) return;
-    // Karttaki kareyle aynı kamera: bakılan nokta önde, yükseklik = eğik uzaklık × cos(eğim).
-    const look = destination(pos, heading, NAV_CAMERA.ahead);
-    mapRef.current?.animateCamera(
-      {
-        center: { latitude: look.lat, longitude: look.lng },
-        heading,
-        pitch: NAV_CAMERA.pitch,
-        altitude: NAV_CAMERA.distance * Math.cos((NAV_CAMERA.pitch * Math.PI) / 180),
-      },
-      { duration: 400 },
-    );
+    const map = mapRef.current;
+    if (!map) return;
+    const to: Cam = { lat: pos.lat, lng: pos.lng, heading };
+    const c = cam.current;
+    const set = (v: Cam) =>
+      map.setCamera({
+        center: { latitude: v.lat, longitude: v.lng },
+        heading: v.heading,
+        pitch: PHONE_PITCH,
+        altitude: PHONE_ALTITUDE_M,
+      });
+    // İlk konum ya da ışınlanma (demo başı, "Geç"): kaydırma yok, doğrudan oraya.
+    if (!c || distance(c.to, to) > CAM_JUMP_M) {
+      if (c?.raf != null) cancelAnimationFrame(c.raf);
+      cam.current = { from: to, to, t0: 0, raf: null };
+      set(to);
+      return;
+    }
+    const now = Date.now();
+    const from = lerpCam(c.from, c.to, Math.min(1, (now - c.t0) / CAM_GLIDE_MS));
+    if (c.raf != null) cancelAnimationFrame(c.raf);
+    const next = { from, to, t0: now, raf: null as number | null };
+    cam.current = next;
+    let lastSent = 0;
+    const tick = () => {
+      const f = Math.min(1, (Date.now() - next.t0) / CAM_GLIDE_MS);
+      // Köprüyü boğmasın: saniyede en çok ~30 kare.
+      if (Date.now() - lastSent >= 33 || f === 1) {
+        lastSent = Date.now();
+        set(lerpCam(next.from, next.to, f));
+      }
+      next.raf = f < 1 ? requestAnimationFrame(tick) : null;
+    };
+    next.raf = requestAnimationFrame(tick);
   }, [pos, heading]);
+  useEffect(
+    () => () => {
+      if (cam.current?.raf != null) cancelAnimationFrame(cam.current.raf);
+    },
+    [],
+  );
 
   // Kart bağlanınca yürüyüş çerçevesiyle başlar; sonrası karttaki BOOT düğmesinde.
   useEffect(() => {
@@ -249,11 +277,8 @@ export default function WalkScreen() {
   useEffect(() => {
     if (compassState === 'on' && compass.connected) compass.sendPlaces(cardPlaces).catch(() => undefined);
   }, [compassState, cardPlaces]);
-  // Işık: harita seçim ekranından gündüz ya da gece; "otomatik"te günün saatine göre.
-  const cardTheme = useCallback(
-    () => (mapLight === 'day' ? Theme.Day : mapLight === 'night' ? Theme.Night : themeForHour(new Date().getHours())),
-    [mapLight],
-  );
+  // Işık hep günün saatine göre: gündüz aydınlık, akşam gün batımı, gece karanlık.
+  const cardTheme = useCallback(() => themeForHour(new Date().getHours()), []);
   useEffect(() => {
     if (compassState === 'on' && compass.connected) compass.sendTheme(cardTheme()).catch(() => undefined);
   }, [compassState, cardTheme]);
@@ -527,121 +552,160 @@ export default function WalkScreen() {
     );
   }
 
+  const compassOn = compassState === 'on';
+  const mapH = Math.round(height * 0.46);
+  // Konum, haritanın yukarıdan LOOK_AHEAD oranında: üstünde kalan kısım önündeki yol.
+  // Harita ortasını boşluklar dışında kalan alanın ortasına koyar: top + (mapH - top - 24) / 2 = hereY.
+  const hereY = Math.round(mapH * LOOK_AHEAD);
+  const mapPadTop = 2 * hereY - mapH + 24;
   return (
-    <Screen>
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-      {/* Demo düğmesi üstte: ilk bakışta görünsün. */}
-      <View style={styles.row}>
-        <View style={{ flex: 1, justifyContent: 'center' }}>
-          {compassState === 'on' ? (
-            <Text style={styles.ok}>● {t.compassConnected}</Text>
-          ) : (
-            <Button label={t.connectCompass} onPress={connect} variant="ghost" />
+    <View style={styles.root}>
+      <Stack.Screen options={{ headerShown: false }} />
+      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 24 }} showsVerticalScrollIndicator={false}>
+        {/* Rota ekranındaki gibi: üstte tam genişlik harita. Dönüş talimatı telefonda yok, pusula gösterir. */}
+        {/* Üst boşluk haritanın ortasını (konumu) aşağı iter: önündeki yol daha çok görünür.
+            Alttaki 24, sayfanın haritaya binen kısmı. Eğim yok, düz. */}
+        <View style={{ height: mapH }}>
+          <MapView
+            ref={mapRef}
+            style={StyleSheet.absoluteFill}
+            mapPadding={{ top: mapPadTop, left: 0, right: 0, bottom: 24 }}
+            pitchEnabled={false}
+            showsBuildings={false}
+            initialRegion={{ latitude: target.lat, longitude: target.lng, latitudeDelta: 0.01, longitudeDelta: 0.01 }}
+          >
+            <Polyline coordinates={route} strokeColor={ROUTE_COLOR} strokeWidth={4} />
+            {stops.slice(index).map((s, i) => (
+              <Marker
+                key={s.poi.id}
+                coordinate={{ latitude: s.poi.lat, longitude: s.poi.lng }}
+                title={s.poi.name[lang]}
+                pinColor={i === 0 ? colors.accent : '#8A96A3'}
+              />
+            ))}
+          </MapView>
+          {/* Konum: harita hep konuma ortalı kaydığı için nokta haritanın ortasında sabit; haritayla
+              birlikte kayar, sıçramaz. Karta giden konumun aynısı, Apple'ın mavi noktası değil. */}
+          {pos && (
+            <View pointerEvents="none" style={[styles.hereWrap, { top: hereY - 15 }]}>
+              <View style={demo ? styles.demoDot : styles.hereDot} />
+            </View>
           )}
         </View>
-        <View style={{ flex: 1 }}>
-          <Button label={demo ? t.demoStop : t.demoWalk} onPress={toggleDemo} variant={demo ? 'primary' : 'ghost'} />
-        </View>
-      </View>
-      {compassState === 'missing' && <Muted>{t.compassMissing}</Muted>}
-      <View style={styles.lights}>
-        <Text style={styles.lightsLabel} onPress={() => router.push('/map-style')}>
-          {MAP_LABEL[lang]} ›
-        </Text>
-        {(['auto', 'day', 'night'] as const).map((l) => (
-          <Chip key={l} label={LIGHT_LABEL[l][lang]} active={mapLight === l} onPress={() => setMapLight(l)} />
-        ))}
-      </View>
-      {error && <Text style={{ color: colors.accent }}>{error}</Text>}
 
-      {maneuver && (
-        <View style={styles.guide}>
-          <Text style={styles.guideGlyph}>{TURN_GLYPH[maneuver.turn]}</Text>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.guideDist}>{formatDistance(maneuver.distance)}</Text>
-            {maneuver.instruction ? (
-              <Text style={styles.guideText} numberOfLines={2}>
-                {maneuver.instruction}
+        <View style={styles.sheet}>
+          {/* Pusula ve demo: yan yana, ekranı paylaşan iki geniş düğme; simge ve yazı. */}
+          <View style={styles.tools}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={compassOn ? t.compassConnected : t.connectCompass}
+              onPress={compassOn ? undefined : connect}
+              style={({ pressed }) => [styles.tool, compassOn && styles.toolOn, pressed && styles.pressed]}
+            >
+              <Text style={styles.toolIcon}>🧭</Text>
+              <Text style={[styles.toolLabel, compassOn && { color: colors.ok }]} numberOfLines={2}>
+                {compassOn ? t.compassConnected : t.connectCompass}
               </Text>
-            ) : null}
+              {compassOn && <View style={styles.toolBadge} />}
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={demo ? t.demoStop : t.demoWalk}
+              onPress={toggleDemo}
+              style={({ pressed }) => [styles.tool, demo && styles.toolActive, pressed && styles.pressed]}
+            >
+              <Text style={styles.toolIcon}>🚶</Text>
+              <Text style={styles.toolLabel} numberOfLines={2}>
+                {demo ? t.demoStop : t.demoWalk}
+              </Text>
+            </Pressable>
+          </View>
+          {compassState === 'missing' && <Muted>{t.compassMissing}</Muted>}
+          {error && <Text style={{ color: colors.accent }}>{error}</Text>}
+
+          <View style={{ gap: 2 }}>
+            <Muted>
+              {t.next} · {index + 1}/{stops.length}
+            </Muted>
+            <Text style={styles.big}>{target.sofra ? t.sponsoredFood : target.name[lang]}</Text>
+            <Text style={styles.dist}>{arrived ? t.arrived : dist !== null ? formatDistance(dist) : '…'}</Text>
+            {compassOn && <Muted>{t.pocketHint}</Muted>}
+          </View>
+
+          {/* Oynatıcı gibi: ortada büyük duraklat / devam, yanında geç. */}
+          <View style={styles.controls}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={paused ? t.resume : t.pause}
+              onPress={() => setPaused((p) => !p)}
+              style={({ pressed }) => [styles.control, pressed && styles.pressed]}
+            >
+              <View style={styles.playBtn}>
+                {paused ? (
+                  <Text style={styles.playGlyph}>▶</Text>
+                ) : (
+                  // ❚❚ yazı tipinde kare görünüyor: iki çubuk elle.
+                  <View style={styles.pauseBars}>
+                    <View style={styles.pauseBar} />
+                    <View style={styles.pauseBar} />
+                  </View>
+                )}
+              </View>
+              <Text style={styles.controlLabel}>{paused ? t.resume : t.pause}</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t.skip}
+              onPress={skip}
+              style={({ pressed }) => [styles.control, pressed && styles.pressed]}
+            >
+              <View style={styles.skipBtn}>
+                <Text style={styles.skipGlyph}>▶❙</Text>
+              </View>
+              <Text style={styles.controlLabel}>{t.skip}</Text>
+            </Pressable>
+          </View>
+          {target.sofra && <Button label={t.sofra} onPress={() => router.push('/sofra')} />}
+
+          <View style={styles.lights}>
+            <Text style={styles.lightsLabel} onPress={() => router.push('/map-style')}>
+              {MAP_LABEL[lang]} ›
+            </Text>
           </View>
         </View>
-      )}
-
-      <MapView
-        ref={mapRef}
-        style={styles.map}
-        pitchEnabled
-        initialRegion={{ latitude: target.lat, longitude: target.lng, latitudeDelta: 0.01, longitudeDelta: 0.01 }}
-      >
-        <Polyline coordinates={route} strokeColor={ROUTE_COLOR} strokeWidth={4} />
-        {/* Karta giden konumun aynısı: Apple'ın kendi mavi noktası değil, iki ekran aynı yeri göstersin. */}
-        {pos && (
-          <Marker coordinate={{ latitude: pos.lat, longitude: pos.lng }} anchor={{ x: 0.5, y: 0.5 }} flat>
-            <View style={demo ? styles.demoDot : styles.hereDot} />
-          </Marker>
-        )}
-        {stops.slice(index).map((s, i) => (
-          <Marker
-            key={s.poi.id}
-            coordinate={{ latitude: s.poi.lat, longitude: s.poi.lng }}
-            title={s.poi.name[lang]}
-            pinColor={i === 0 ? colors.accent : '#8A96A3'}
-          />
-        ))}
-      </MapView>
-
-
-      <Muted>
-        {t.next} · {index + 1}/{stops.length}
-      </Muted>
-      <Text style={styles.big}>
-        {target.sofra ? t.sponsoredFood : target.name[lang]}
-      </Text>
-      <Text style={styles.dist}>{arrived ? t.arrived : dist !== null ? formatDistance(dist) : '…'}</Text>
-      {compassState === 'on' && <Muted>{t.pocketHint}</Muted>}
-
-      <View style={styles.row}>
-        <View style={{ flex: 1 }}>
-          <Button label={paused ? t.resume : t.pause} onPress={() => setPaused((p) => !p)} variant="ghost" />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Button label={t.skip} onPress={skip} variant="ghost" />
-        </View>
-      </View>
-      {target.sofra && <Button label={t.sofra} onPress={() => router.push('/sofra')} />}
-
-      <Button
-        label={(showLog ? '▾ ' : '▸ ') + (lang === 'tr' ? 'Pusula günlüğü' : 'Compass log') + ` (${events.length})`}
-        onPress={() => setShowLog((v) => !v)}
-        variant="ghost"
-      />
-      {showLog && (
-        <View style={styles.log}>
-          {events.length === 0 && <Text style={styles.logLine}>—</Text>}
-          {events
-            .slice(-30)
-            .reverse()
-            .map((e, i) => (
-              <Text key={`${e.at}-${i}`} style={[styles.logLine, e.dir === 'rx' && styles.logRx, e.dir === 'info' && styles.logInfo]}>
-                {new Date(e.at).toLocaleTimeString().slice(0, 8)} {e.dir === 'tx' ? '→' : e.dir === 'rx' ? '←' : '•'} {e.text}
-              </Text>
-            ))}
-        </View>
-      )}
       </ScrollView>
-    </Screen>
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t.back}
+        onPress={() => router.back()}
+        style={({ pressed }) => [styles.back, { top: insets.top + 8 }, pressed && styles.pressed]}
+      >
+        <Text style={styles.backText}>‹</Text>
+      </Pressable>
+    </View>
   );
 }
 
 const ROUTE_COLOR = '#1A73E8';
+/** Telefon haritasının eğimi (derece): 0, düz; 3B görünmesin. */
+const PHONE_PITCH = 0;
+/** Telefon haritasının yüksekliği (metre): kartınkinden uzak, ileriyi görmek için. */
+const PHONE_ALTITUDE_M = 260;
+/** Konumun görünen haritadaki yüksekliği (üstten oran): 0.5 ortası, büyüdükçe önü daha çok görünür. */
+const LOOK_AHEAD = 0.72;
+type Cam = { lat: number; lng: number; heading: number };
+/** Harita bir konumdan ötekine bu sürede kayar (ms): konum güncellemesi aralığı kadar. */
+const CAM_GLIDE_MS = 1000;
+/** Bundan uzun sıçramalarda (metre) kaymadan doğrudan gider. */
+const CAM_JUMP_M = 60;
+/** İki kamera arası; yön en kısa yoldan döner (350° → 10° 20° döner, 340° değil). */
+function lerpCam(a: Cam, b: Cam, f: number): Cam {
+  const dh = ((b.heading - a.heading + 540) % 360) - 180;
+  return { lat: a.lat + (b.lat - a.lat) * f, lng: a.lng + (b.lng - a.lng) * f, heading: (a.heading + dh * f + 360) % 360 };
+}
 /** Harita seçim düğmesinin etiketi (seçim ekranı: map-style). */
 const MAP_LABEL: Record<'tr' | 'en', string> = { tr: 'Kart haritası', en: 'Card map' };
-const LIGHT_LABEL: Record<'auto' | 'day' | 'night', Record<'tr' | 'en', string>> = {
-  auto: { tr: 'Otomatik', en: 'Auto' },
-  day: { tr: 'Gündüz', en: 'Day' },
-  night: { tr: 'Gece', en: 'Night' },
-};
 /** Demo yürüyüş hızı (m/sn); gerçek yürüyüş ~1,4. Demo biraz hızlı ki bekletmesin. */
 const DEMO_SPEED = 2.5;
 /** Demo, her durağa bundan uzaksan (ilk durak dahil) durağın bu kadar uzağından başlar (metre). */
@@ -678,27 +742,99 @@ function trimToPosition(line: Coordinate[] | null, pos: LatLng, stop: LatLng): C
 }
 
 const styles = StyleSheet.create({
-  lights: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  lightsLabel: { fontSize: 15, fontWeight: '600', color: colors.ink, marginRight: 4 },
-  scroll: { gap: 14, paddingBottom: 32 },
-  map: { height: 300, borderRadius: 18, marginBottom: 10 },
-  guide: {
+  root: { flex: 1, backgroundColor: colors.bg },
+  pressed: { opacity: 0.7 },
+  back: {
+    position: 'absolute',
+    left: 16,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 3,
+  },
+  backText: { fontSize: 30, lineHeight: 32, color: colors.ink, marginTop: -3, marginLeft: -2 },
+
+  sheet: {
+    marginTop: -24,
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    gap: 18,
+    backgroundColor: colors.bg,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+  },
+  tools: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  tool: {
+    flex: 1,
+    minHeight: 60,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    backgroundColor: '#1F2328',
-    borderRadius: 16,
-    paddingVertical: 10,
+    gap: 10,
     paddingHorizontal: 14,
-    marginTop: 10,
-    marginBottom: 8,
+    borderRadius: 30,
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: colors.line,
   },
-  guideGlyph: { fontSize: 40, color: '#fff', width: 44, textAlign: 'center' },
-  guideDist: { fontSize: 24, fontWeight: '800', color: '#fff' },
-  guideText: { fontSize: 15, color: '#D0D7DE' },
+  toolOn: { borderColor: colors.ok, borderWidth: 2 },
+  toolActive: { backgroundColor: colors.brand, borderColor: colors.brand },
+  toolIcon: { fontSize: 26 },
+  toolLabel: { flex: 1, fontSize: 15, fontWeight: '700', color: colors.ink },
+  toolBadge: {
+    position: 'absolute',
+    top: 6,
+    left: 36,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: colors.ok,
+    borderWidth: 2,
+    borderColor: '#fff',
+  },
+
+  controls: { flexDirection: 'row', justifyContent: 'center', alignItems: 'flex-start', gap: 36 },
+  control: { alignItems: 'center', gap: 6 },
+  playBtn: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    backgroundColor: colors.brand,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#8B5A00',
+    shadowOpacity: 0.25,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+  },
+  playGlyph: { fontSize: 26, color: colors.ink, marginLeft: 4 },
+  pauseBars: { flexDirection: 'row', gap: 7 },
+  pauseBar: { width: 8, height: 26, borderRadius: 2, backgroundColor: colors.ink },
+  skipBtn: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: colors.line,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  skipGlyph: { fontSize: 22, fontWeight: '900', color: colors.ink, letterSpacing: -3 },
+  controlLabel: { fontSize: 13, fontWeight: '600', color: colors.muted },
+
+  lights: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 6 },
+  lightsLabel: { fontSize: 15, fontWeight: '600', color: colors.ink, marginRight: 4 },
   big: { fontSize: 24, fontWeight: '700', color: colors.ink },
   dist: { fontSize: 36, fontWeight: '800', color: colors.accent },
   ok: { color: colors.ok, fontWeight: '600' },
+  hereWrap: { position: 'absolute', left: 0, right: 0, height: 30, alignItems: 'center', justifyContent: 'center' },
   hereDot: {
     width: 22,
     height: 22,
@@ -715,9 +851,4 @@ const styles = StyleSheet.create({
     borderWidth: 3,
     borderColor: '#fff',
   },
-  row: { flexDirection: 'row', gap: 10 },
-  log: { backgroundColor: '#10141A', borderRadius: 12, padding: 10, gap: 2 },
-  logLine: { color: '#9FD3FF', fontSize: 12, fontFamily: 'Menlo' },
-  logRx: { color: '#FFD58A' },
-  logInfo: { color: '#9BE59B' },
 });

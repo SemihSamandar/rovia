@@ -1,17 +1,16 @@
 import { router } from 'expo-router';
 import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Button, Chip, Muted, Screen, Title, colors } from '../components/ui';
-import type { MapLight } from '../lib/compass';
+import { Button, Muted, Screen, Title, colors } from '../components/ui';
 import { contentLang } from '../i18n/langs';
 import { useApp } from '../state/AppState';
 
 /**
- * Kart haritası: Pusula'nın çizdiği haritayı tanıtır ve ışığını seçtirir.
+ * Kart haritası: Pusula'nın çizdiği haritayı tanıtır ; ışığı hep saate göre.
  * Kartta tek harita vardır; üç çerçevesi (yürüyüş, bütün rota, yakından) karttaki BOOT
- * düğmesine çift basınca değişir. Işık cihazda saklanır; yürüyüş ekranı karta `0x0C Theme` ile bildirir.
+ * düğmesine çift basınca değişir. Yürüyüş ekranı karta `0x0C Theme` ile bildirir.
  */
 export default function MapStyleScreen() {
-  const { profile, mapLight, setMapLight } = useApp();
+  const { profile } = useApp();
   const lang = contentLang(profile.lang);
 
   return (
@@ -29,12 +28,6 @@ export default function MapStyleScreen() {
           </View>
         ))}
         <Muted>{TEXT.button[lang]}</Muted>
-        <Text style={styles.section}>{TEXT.light[lang]}</Text>
-        <View style={styles.lights}>
-          {LIGHTS.map((l) => (
-            <Chip key={l.light} label={l.name[lang]} active={mapLight === l.light} onPress={() => setMapLight(l.light)} />
-          ))}
-        </View>
         <Muted>{TEXT.lightHint[lang]}</Muted>
         <Muted>© OpenStreetMap contributors (ODbL)</Muted>
         <Button label={TEXT.done[lang]} onPress={() => router.back()} />
@@ -43,7 +36,7 @@ export default function MapStyleScreen() {
   );
 }
 
-const TEXT: Record<'title' | 'lead' | 'button' | 'done' | 'light' | 'lightHint', Record<'tr' | 'en', string>> = {
+const TEXT: Record<'title' | 'lead' | 'button' | 'done' | 'lightHint', Record<'tr' | 'en', string>> = {
   title: { tr: 'Kart haritası', en: 'Card map' },
   lead: {
     tr: 'Pusula, İstanbul’un maketini çizer. Sen hep ekranın aynı noktasındasın, rota hep görünür.',
@@ -54,18 +47,11 @@ const TEXT: Record<'title' | 'lead' | 'button' | 'done' | 'light' | 'lightHint',
     en: 'Press the button on the card twice to change the view.',
   },
   done: { tr: 'Tamam', en: 'Done' },
-  light: { tr: 'Işık', en: 'Light' },
   lightHint: {
-    tr: 'Otomatik: gündüz saatlerinde aydınlık, akşam gün batımı, gece karanlık harita.',
-    en: 'Auto: a bright map by day, sunset tones in the evening, a dark map at night.',
+    tr: 'Işık saate göre değişir: gündüz aydınlık, akşam gün batımı, gece karanlık harita.',
+    en: 'The light follows the time: a bright map by day, sunset tones in the evening, a dark map at night.',
   },
 };
-
-const LIGHTS: { light: MapLight; name: Record<'tr' | 'en', string> }[] = [
-  { light: 'auto', name: { tr: 'Otomatik', en: 'Auto' } },
-  { light: 'day', name: { tr: 'Gündüz', en: 'Day' } },
-  { light: 'night', name: { tr: 'Gece', en: 'Night' } },
-];
 
 const FRAMES: { image: number; name: Record<'tr' | 'en', string>; about: Record<'tr' | 'en', string> }[] = [
   {
@@ -90,8 +76,6 @@ const FRAMES: { image: number; name: Record<'tr' | 'en', string>; about: Record<
 
 const styles = StyleSheet.create({
   scroll: { gap: 16, paddingBottom: 32 },
-  section: { fontSize: 17, fontWeight: '700', color: colors.ink, marginTop: 4 },
-  lights: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   card: {
     flexDirection: 'row',
     gap: 14,
