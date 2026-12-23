@@ -4,6 +4,7 @@
 #include <Arduino.h>
 #include <BLE.h>
 #include <Wire.h>
+#include <Preferences.h>
 #include "driver/spi_master.h"
 #include "esp_lcd_panel_io.h"
 #include "esp_lcd_io_spi.h"
@@ -18,12 +19,11 @@ extern "C" esp_err_t esp_psram_extram_add_to_heap_allocator(void);
 #include "turn.h"
 #include "link.h"
 static city::Raster<240> device;
-extern "C" const unsigned char city_data[],city_end[],detay_data[],detay_end[];
+extern "C" const unsigned char maket_data[],yapi_data[];
 #include "step.h"
 #include "keys.h"
 #include "audio.h"
-#include "detay_view.h"
-#include "idle.h"
+#include "maket.h"
 
 namespace panel {
 constexpr int dc=8, cs=9, clk=10, mosi=11;
@@ -104,6 +104,11 @@ void send(){
   }
 }
 void present(){ready();if(front)swapRows(device.pixels,front,0,240);else swapRows(device.pixels,device.pixels,0,240);send();}
+// Screen orientation, fixed (GC9A01 memory access control, BGR panel). In the
+// Pusula case the USB socket is on the left and the name is below the screen:
+// 0xA8 puts the bottom of the picture toward the name. 0x08 = bottom toward the
+// USB socket, 0x68 = bottom away from the name, 0xC8 = bottom away from the socket.
+constexpr uint8_t screenTurn=0xA8;
 void begin(){
   bool async=beginFront();
   measureCircle();
@@ -126,7 +131,7 @@ void begin(){
   cmd(0x84,{0x40});cmd(0x85,{0xff});cmd(0x86,{0xff});cmd(0x87,{0xff});
   cmd(0x88,{0x0a});cmd(0x89,{0x21});cmd(0x8a,{0x00});cmd(0x8b,{0x80});
   cmd(0x8c,{0x01});cmd(0x8d,{0x01});cmd(0x8e,{0xff});cmd(0x8f,{0xff});
-  cmd(0xb6,{0x00,0x20});cmd(0x36,{0x08});cmd(0x3a,{0x05});
+  cmd(0xb6,{0x00,0x20});cmd(0x36,{screenTurn});cmd(0x3a,{0x05});
   cmd(0x90,{0x08,0x08,0x08,0x08});cmd(0xbd,{0x06});cmd(0xbc,{0x00});
   cmd(0xff,{0x60,0x01,0x04});cmd(0xc3,{0x13});cmd(0xc4,{0x13});cmd(0xc9,{0x22});
   cmd(0xbe,{0x11});cmd(0xe1,{0x10,0x0e});cmd(0xdf,{0x21,0x0c,0x02});
@@ -150,6 +155,7 @@ void begin(){
 namespace motion {
 using Vec=city::V;
 uint8_t addr=0;
+uint32_t movedAt=0;   // last time the card was turned or shaken
 Vec gravity,ref,bias;
 float roll=0,pitch=0;
 StepDetector detector;
@@ -207,6 +213,12 @@ void update(float dt){
   if(!sample(a,w)){roll*=0.9f;pitch*=0.9f;return;}
   w=add(w,mul(bias,-1));
   Vec pred=unit(add(gravity,mul(cross(gravity,w),dt)));
+  // Compared with their own recent average: a gyro offset measured while the card
+  // was in the hand at power-on must not look like movement for ever.
+  static Vec calm,calmSpin;
+  Vec swing=add(w,mul(calmSpin,-1));calmSpin=add(calmSpin,mul(swing,fminf(1,dt*2)));
+  Vec jolt=add(a,mul(calm,-1));calm=add(calm,mul(jolt,fminf(1,dt*2)));
+  if(dot(swing,swing)>.12f*.12f||dot(jolt,jolt)>.05f*.05f)movedAt=millis();
   float mag=dot(a,a),alpha=(mag>0.70f&&mag<1.36f)?dt/(0.24f+dt):0;
   stepped=detector.update(sqrtf(mag),dt,millis());
   gravity=unit(add(mul(pred,1-alpha),mul(unit(a),alpha)));
@@ -240,15 +252,9 @@ void wait(){ulTaskNotifyTake(pdTRUE,portMAX_DELAY);}
 }
 static float pos=0,tempo=108,sceneTime=0,goal=0;
 static bool paused=false,measured=false;
-static int theme=0,zoomIndex=3,dir=1;   // starts in the 3D chase view
-// Theme last chosen by the app (0x0C), and whether the button has already
-// switched day/night on the 8-bit map (see WalkButton::zoom).
-static int appTheme=0;static bool lightFlipped=false;
+static int theme=0,zoomIndex=0,dir=1;
 static uint32_t lastFrame=0;
-// Walk and detail views: camera this much closer than the original framing.
-static constexpr float closer=.82f;
 static int split=120;  // first row of the bottom band, moved to balance the cores
-static uint16_t edgeAbove[240],edgeBelow[240];
 static uint32_t prof[3]={0};  // ms per frame: draw, smooth+overlays, display
 static bool grabNext=false;
 // ---- Rovia link -------------------------------------------------------------
@@ -272,12 +278,13 @@ static void emit(const char* fmt,...){
   n=std::min(n,int(sizeof buf)-2);
   Serial.print("EV tx ");Serial.println(buf);
 }
-// Views 0-3 draw the plain map; 4 is the detailed map ("şölen": flat plots, modelled stops).
-constexpr int viewCount=5,detayView=4;
-static float showF=0;   // detailed map: 0 chase camera .. 1 orbiting the stop whose story plays
-static int showStop=-1;
+// One map (maket.h) with three framings; BOOT, double press, goes round them.
+enum View{walkView,portraitView,planView,viewCount};
 static bool storyOn=false;static uint32_t storyAt=0;   // Rovia reads the story on the phone (0x15)
-static const char* viewName(){return zoomIndex==0?"yuruyus":zoomIndex==1?"detay":zoomIndex==2?"genel":zoomIndex==3?"seyir":"solen";}
+static const char* viewName(){return zoomIndex==planView?"genel":zoomIndex==portraitView?"yakin":"yuruyus";}
+// A word on the screen after a button press.
+static const char* note=nullptr;static uint32_t noteAt=0;
+static void say(const char* s){note=s;noteAt=millis();}
 static void sendHello(){
   char list[520];int n=0;
   for(int i=0;i<6;i++){
@@ -294,10 +301,11 @@ static void sendStatus(float fps){
   emit("{\"t\":\"status\",\"m\":%.1f,\"zone\":%d,\"next\":%d,\"toNext\":%.0f,\"src\":\"%s\",\"view\":\"%s\",\"hold\":%d,\"paused\":%d,\"fps\":%.1f,\"off\":%.0f}",
     pos,z,next,next>=0?city::stops[next]-pos:0.f,source==phoneWalk?"phone":"demo",viewName(),hold,paused,fps,offRoute);
 }
-// Announce stop i: banner on the round screen, event to Rovia, which reads the
+static void showStop(int i);   // the portrait of pilot stop i, or of the stop walked to (-1)
+// Announce stop i: its portrait on the round screen, event to Rovia, which reads the
 // narration aloud. In the demo walk the device waits until Rovia says "go".
 static void arrive(int i,const char* by){
-  announced|=1<<i;arrivedStop=i;arrivedShow=true;arrivedAt=millis();
+  announced|=1<<i;arrivedStop=i;showStop(i);arrivedShow=true;arrivedAt=millis();
   emit("{\"t\":\"arrive\",\"i\":%d,\"ad\":\"%s\",\"m\":%.0f,\"by\":\"%s\"}",i,stopNames[i],pos,by);
   if(source==demoWalk){hold=true;holdUntil=millis()+(linked?90000:5000);}
 }
@@ -343,43 +351,75 @@ static void ARDUINO_ISR_ATTR onButton(){
   edges[k].pressed=digitalRead(0)==LOW;
   head=(k+1)&15;
 }
-// BOOT double press walks through: 3D map -> 8-bit map -> 8-bit map in the
-// other light (day <-> night) -> back to the 3D map in the app's light.
-static void buttonMap(){
-  if(zoomIndex!=detayView){zoomIndex=detayView;lightFlipped=false;}
-  else if(!lightFlipped){theme=theme==1?0:1;lightFlipped=true;}
-  else{zoomIndex=3;theme=appTheme;lightFlipped=false;}
-  Serial.printf("View: %s, %s\n",zoomIndex==3?"seyir (3D)":"solen (8-bit map)",theme==1?"night":theme==0?"day":"dusk");
+static void setView(int v){
+  zoomIndex=v;
+  say(v==planView?"Bütün rota":v==portraitView?"Yakından":"Yürüyüş");
+  Serial.printf("View: %s\n",viewName());
 }
-static void changeZoom(){
-  zoomIndex=(zoomIndex+1)%viewCount;
-  Serial.println(zoomIndex==0?"Zoom: walk":zoomIndex==1?"Zoom: detail":zoomIndex==2?"Zoom: overview":zoomIndex==3?"View: seyir":"View: solen (detailed map)");
-}
+// BOOT double press: walking -> the whole way -> the stop close up -> walking.
+static void buttonMap(){setView(zoomIndex==walkView?planView:zoomIndex==planView?portraitView:walkView);}
 namespace rv{void button(uint8_t code);}
 static void handleAction(WalkButton::Action a){
   static const char* const names[]={"","pause","zoom","next","sensor"};
   if(a!=WalkButton::none)emit("{\"t\":\"button\",\"a\":\"%s\"}",names[a]);
   // Rovia: single press = pause/resume the story (3), long press = skip the stop (2).
-  if(a==WalkButton::pause){rv::button(3);audio::hold(!audio::held);}
-  if(a==WalkButton::next&&source==phoneWalk){rv::button(2);return;}
+  if(a==WalkButton::pause){
+    rv::button(3);audio::hold(!audio::held);
+    if(source==phoneWalk){static bool held=false;held=!held;say(held?"Anlatım durdu":"Anlatım sürüyor");}
+  }
+  if(a==WalkButton::next&&source==phoneWalk){rv::button(2);say("Sıradaki durak");return;}
   if(a==WalkButton::pause&&hold){hold=false;return;}
   switch(a){
-    case WalkButton::pause:toggle();break;
+    case WalkButton::pause:toggle();if(source!=phoneWalk)say(paused?"Durdu":"Devam");break;
     case WalkButton::zoom:buttonMap();break;
     case WalkButton::next:nextScene();break;
     case WalkButton::sensor:sensorMode();break;
     default:break;
   }
 }
-// Face state, see paintFace.
+// Without a phone the card shows only its eyes (eyes.h), never a map. BOOT then
+// belongs to the eyes: a press brings the next mood, a long press switches the
+// automatic change on or off. Both are remembered over a restart.
+// `standalone` is for development only: the USB key 'h' shows the demo map.
 static bool standalone=false;
 static float irisOpen=0;
 static uint32_t linkAt=0;
-// With the face up, the first press only brings the demo map; after that the button works as usual.
-static void wake(WalkButton::Action a){
-  if(a==WalkButton::none)return;
-  if(!linked&&!standalone){standalone=true;Serial.println("View: demo map (no phone)");return;}
-  handleAction(a);
+namespace look {
+constexpr uint32_t every=8000,sceneTime=20000;   // automatic change: eyes, scenes
+constexpr uint32_t still=60000;                  // the eyes doze off after lying still this long
+int mood=0,from=0,hintKind=0;
+bool automatic=false,unsaved=false;
+uint32_t changedAt=0,usedAt=0,shownAt=0,sleptAt=0,wokeAt=0;
+bool hinted=false,asleep=false,woken=false,doze=false;
+void set(int m){from=mood;mood=m;changedAt=millis();}
+void used(int kind){hintKind=kind;hinted=true;usedAt=millis();unsaved=true;}
+void wake(){
+  if(!asleep)return;
+  asleep=false;woken=true;wokeAt=millis();from=city::eyes::sleepy;changedAt=wokeAt-200;
+  Serial.println("Eyes: awake");
+}
+// A nap when the card has not been touched for a while. Scenes play on.
+void rest(){
+  const uint32_t now=millis(),since=std::max(motion::movedAt,std::max(usedAt,shownAt));
+  if(!asleep&&motion::addr&&!linked&&!city::eyes::scenic(mood)&&(doze||now-since>still)&&!(automatic&&now-changedAt<1000)){
+    asleep=true;doze=false;sleptAt=now;from=mood;changedAt=now;Serial.println("Eyes: asleep");
+  }else if(asleep&&(linked||int32_t(motion::movedAt-sleptAt)>0))wake();
+}
+void next(){if(asleep)wake();set((mood+1)%city::eyes::moods);used(0);Serial.printf("Eyes: mood %d\n",mood+1);}
+void toggle(){automatic=!automatic;changedAt=std::min(changedAt,millis());used(automatic?1:2);Serial.printf("Eyes: automatic %s\n",automatic?"on":"off");}
+void load(){
+  Preferences store;
+  if(store.begin("gozler",true)){
+    mood=from=store.getUChar("yuz",0)%city::eyes::moods;automatic=store.getBool("oto",false);store.end();
+  }
+}
+// One flash write, two seconds after the last press.
+void save(){
+  if(!unsaved||millis()-usedAt<2000)return;
+  unsaved=false;
+  Preferences store;
+  if(store.begin("gozler",false)){store.putUChar("yuz",uint8_t(mood));store.putBool("oto",automatic);store.end();}
+}
 }
 static void readButton(){
   static WalkButton key;
@@ -390,16 +430,23 @@ static void readButton(){
     tail=(tail+1)&15;
     if(t-last<25||active==down)continue;
     last=t;down=active;
-    if(active)start=t;
-    else wake(key.release(t,t-start));
+    // A press counts for the screen it began on, so one that spans a connection does nothing odd.
+    static bool eyesUp=false;
+    const bool eyesNow=!linked&&!standalone;
+    if(active){start=t;eyesUp=eyesNow;}
+    else if(eyesUp!=eyesNow)continue;
+    else if(!eyesNow)handleAction(key.release(t,t-start));
+    else if(t-start>=750)look::toggle();
+    else if(t-start>=35)look::next();
   }
-  wake(key.poll(millis()));
+  if(linked||standalone)handleAction(key.poll(millis()));
+  else key.pending=false;
 }
 // Screenshot (tools/ekran.py reads it): the line "SEYIR-SHOT 240 240 <metre>
 // RLE <bytes>", then the frame in runs of 3 bytes: count (1..255) and an
 // RGB565 colour, little-endian. The USB serial port here moves only ~12 KB/s
 // and the map is mostly flat colour, so runs make the shot several times smaller.
-// Written only as fast as the USB buffer drains and given up after 8 s, so a
+// Written only as fast as the USB buffer drains and given up after 20 s, so a
 // slow or absent reader never blocks the walk for long; a blocking write that
 // timed out would also make the USB driver drop later output.
 static size_t encodeShot(uint8_t* out){
@@ -424,7 +471,7 @@ static void sendShot(){
   Serial.printf("SEYIR-SHOT 240 240 %.1f RLE %u\n",pos,unsigned(total));
   const uint8_t* p=buf;
   size_t left=total;
-  uint32_t until=millis()+8000;
+  uint32_t until=millis()+20000;
   while(left&&int32_t(until-millis())>0){
     size_t room=Serial.availableForWrite();
     if(!room){delayMicroseconds(50);continue;}
@@ -436,110 +483,176 @@ static void sendShot(){
   if(left)Serial.printf("SEYIR-SHOT eksik: %u bayt gonderilemedi\n",unsigned(left));
 }
 static float sceneClock(){return millis()*.001f;}
-// Link dot at the top, arrival banner, and the hold hint.
-static void drawLink(){
-  using city::rgb;
-  bool fresh=source==demoWalk||millis()-lastFix<6000;
-  unsigned c=!linked?0x6b7a86:fresh?0x41c8ff:0xffa23a;
-  device.circle(120,8,4.2f,rgb(0x0d2233));
-  device.circle(120,8,3,rgb(c));
-  // Turn alert from Rovia (no vibration motor): a glowing arc on that side.
-  uint32_t fl=millis()-flashAt;
-  if(flashSide&&fl<1400){
-    float w=(1-fl/1400.f)*5+1;
-    unsigned col=flashSide<0?0xffa23a:0x41c8ff;
-    for(int i=0;i<16;i++){
-      float a0=(flashSide<0?3.1416f:0)+(i-8)*.085f,a1=a0+.085f;
-      device.stroke({120+114*cosf(a0),120+114*sinf(a0)},{120+114*cosf(a1),120+114*sinf(a1)},w,rgb(col));
-    }
-  }
-  uint32_t age=millis()-arrivedAt;
-  if(zoomIndex==detayView&&showF>.5f&&showStop>=0){
-    city::detayStory(device,showStop,sceneClock());
-  }else if(arrivedShow&&(age<7000||hold)){
-    float y=172;
-    int w=std::max(city::labels[20].w,arrivedStop>=0?city::labels[arrivedStop].w:0)/2+18;
-    device.stroke({float(120-w+14),y},{float(120+w-14),y},33,rgb(0xd9a46a));
-    device.stroke({float(120-w+14),y},{float(120+w-14),y},31,rgb(0x0f2b40));
-    device.circle(float(120-w+16),y,8,rgb(0x3ccf8e));
-    device.stroke({float(120-w+12),y},{float(120-w+15),y+3},1.6f,rgb(0xffffff));
-    device.stroke({float(120-w+15),y+3},{float(120-w+20),y-3},1.6f,rgb(0xffffff));
-    if(arrivedStop>=0){
-      city::printLabel(device,20,128,int(y-7),0xffd79a);
-      city::printLabel(device,arrivedStop,128,int(y+8),0xffffff);
-    }else city::printLabel(device,20,128,int(y),0xffd79a);
-  }else if(source==phoneWalk&&!linked){
-    city::printLabel(device,22,120,40,0xffc27a);
-  }
-}
 // Frame on both cores: core 0 draws rows [0,split), this core [split,240).
-// The face shows while no phone is connected (see idle.h). `standalone` puts
-// the demo map up without a phone: any BOOT press, or any key over USB.
-// irisOpen: 0 = face only, 1 = map only, between = the map opening or closing.
-constexpr float greetSeconds=1.5f;
+// The eyes show while no phone is connected (see `look` above).
+// irisOpen: 0 = eyes only, 1 = map only, between = the map opening or closing.
+constexpr float greetSeconds=1.9f;
 static float greeting(){return linked?fminf((millis()-linkAt)*.001f/greetSeconds,1):0;}
+static int faceSplit=120;
 static void paintFace(){
-  city::face(device,millis()*.001f,greeting());
+  static city::eyes::Pose pose;
+  static uint32_t last=0;
+  const uint32_t now=millis(),t0=micros();
+  if(now-last>500)look::shownAt=now;   // just back from the map: wake up
+  last=now;
+  look::rest();
+  if(look::automatic&&!linked&&!look::asleep&&now-look::changedAt>=(city::eyes::scenic(look::mood)?look::sceneTime:look::every))look::set((look::mood+1)%city::eyes::moods);
+  city::eyes::Look k;
+  k.mood=look::mood;k.from=look::from;k.since=(now-look::changedAt)*.001f;k.shown=(now-look::shownAt)*.001f;
+  if(look::asleep){k.mood=city::eyes::sleepy;k.sleep=city::eyes::ease((now-look::sleptAt)*.001f/2.5f-.4f);}
+  if(look::woken)k.woke=(now-look::wokeAt)*.001f;
+  k.greet=greeting();
+  if(look::hinted)k.hint=(now-look::usedAt)*.001f;
+  k.hintKind=look::hintKind;
+  // The case holds the board a quarter turn round (screenTurn), so the sensor's
+  // axes swap; it measures the reaction to gravity, and the pupils roll down.
+  k.tiltX=-motion::pitch*.8f;k.tiltY=-motion::roll*.8f;
+  pose=city::eyes::pose(fmodf(now*.001f,3600),k);
+  worker::start([]{city::eyes::draw(device,0,faceSplit,pose);});
+  city::eyes::draw(device,faceSplit,240,pose);
+  const uint32_t mine=micros()-t0;
+  worker::wait();
+  prof[0]+=micros()-t0;
+  // Same balancing as in paint().
+  float top=worker::busy/float(faceSplit),bottom=mine/float(240-faceSplit);
+  faceSplit=constrain((faceSplit*3+int(240*bottom/(top+bottom+1e-6f)))/4,60,180);
+  const uint32_t t2=micros();
   panel::ready();
   worker::start([]{panel::copyVisible(0,120);});
   panel::copyVisible(120,240);
   worker::wait();
   panel::send();
+  prof[2]+=micros()-t2;
   if(grabNext){grabNext=false;sendShot();}
 }
+// ---- The map (maket.h) ----------------------------------------------------------
+namespace rv{extern bool havePose;extern float poseE,poseN;}
+namespace guide {
+using namespace city::maket;
+Frame* frame=nullptr;          // in PSRAM, both cores read it
+uint16_t* kept=nullptr;        // the drawn plan, in PSRAM: only what moves is drawn anew
+Target stop,seen;              // the stop walked to; the one whose portrait shows
+float x=0,y=0,yaw=0,facing=0;  // the walker and the camera, smoothed
+bool placed=false,keptOk=false,stray=false;
+float show=0,wipe=1;           // portrait 0..1; 1 = picture open, 0 = closed between two views
+int drawn=walkView;            // the framing on the screen, follows zoomIndex
+uint32_t keptAt=0,showAt=0,headingAt=0;float heading=0,portraitYaw=0,keptMetre=-1e6f;int keptLight=-1;
+city::maket::Cam planCamera;
+float turnTo(float a,float b,float w){float d=b-a;d=atan2f(sinf(d),cosf(d));a+=d*w;return atan2f(sinf(a),cosf(a));}
+void begin(){
+  ground=maket_data;solids=yapi_data;
+  frame=new(heap_caps_malloc(sizeof(Frame),MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT))Frame();
+  places=static_cast<Place*>(heap_caps_calloc(maxPlaces,sizeof(Place),MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT));
+  kept=static_cast<uint16_t*>(heap_caps_aligned_alloc(64,240*240*2,MALLOC_CAP_SPIRAM));
+}
+// After a new route or new places.
+void aim(float e,float n){stop=describe(e,n);keptOk=false;}
+void update(float dt){
+  if(city::pilot()){
+    int next=5;for(int i=0;i<6;i++)if(!(announced>>i&1)&&city::stops[i]>pos-12){next=i;break;}
+    if(stop.model!=next){aim(models[next].x,models[next].y);stop.model=next;strncpy(stop.name,models[next].name,sizeof stop.name-1);}
+  }
+  // The walker: on the route while near it, at the real position when away from it.
+  const bool real=source==phoneWalk&&!city::pilot()&&rv::havePose;
+  stray=real&&(stray?offRoute>16:offRoute>26);
+  city::V p=city::place(pos);
+  if(stray)p={rv::poseE,rv::poseN,0};
+  if(!placed||hypotf(p.x-x,p.y-y)>150){x=p.x;y=p.y;}
+  const float w=1-expf(-dt*(stray?2.f:7.f));
+  x+=(p.x-x)*w;y+=(p.y-y)*w;
+  const float way=stray?atan2f(city::place(pos).x-x,city::place(pos).y-y):city::heading(pos,dir);
+  if(!placed)yaw=facing=way;
+  placed=true;
+  yaw=turnTo(yaw,way,1-expf(-dt*1.9f));
+  const bool points=linked&&headingAt&&millis()-headingAt<60000;
+  facing=turnTo(facing,points?heading:way,1-expf(-dt*6));
+  // The stop's portrait: on arrival while its story plays, or chosen with BOOT.
+  const bool there=arrivedShow&&(hold||audio::playing||millis()-arrivedAt<9000||(storyOn&&millis()-storyAt<240000));
+  const bool want=there||zoomIndex==portraitView;
+  if(want&&show<.02f){showAt=millis();portraitYaw=yaw;}
+  if(want&&!there)seen=stop;
+  frame->s.arrived=there;
+  show=want?fminf(1,show+dt*.9f):fmaxf(0,show-dt*1.1f);
+  // Between walking and the plan the picture closes and opens again.
+  const int next=zoomIndex==planView&&!there?planView:walkView;
+  if(next!=drawn){wipe-=dt*4.5f;if(wipe<=0){wipe=0;drawn=next;keptOk=false;}}
+  else wipe=fminf(1,wipe+dt*3);
+}
+void compose(){
+  Frame& f=*frame;Scene& s=f.s;
+  const bool plan=drawn==planView;
+  s.light=theme;s.time=fmodf(millis()*.001f,3600);s.x=x;s.y=y;s.facing=facing;s.beam=true;
+  s.metre=pos;s.stray=stray;s.route=true;
+  s.left=city::pilot()&&stop.model>=0&&stop.model<6?fmaxf(0,city::stops[stop.model]-pos):city::length-pos;
+  if(stray)s.left+=offRoute;
+  s.plan=plan;s.show=plan?0:city::eyes::ease(show);
+  s.target=s.show>0?seen:stop;
+  city::Maneuver t=!city::pilot()&&city::guideValid?city::Maneuver{city::guideDistance,city::guideSide}:city::nextTurn(pos,dir);
+  s.side=t.side;s.turnIn=t.distance;
+  s.grow=1;
+  f.since=(millis()-arrivedAt)*.001f;
+  f.note=note&&millis()-noteAt<1600?note:nullptr;
+  if(!f.note&&linked&&source==phoneWalk&&(!lastFix||millis()-lastFix>15000)&&!f.s.arrived)f.note="Konum bekleniyor";
+  if(plan){
+    if(!keptOk)planCamera=planCam(x,y,stop);
+    s.cam=planCamera;s.grow=planGrow(planCamera);
+  }else{
+    s.cam=walkCam(x,y,yaw);
+    if(s.show>0)s.cam=between(s.cam,portraitCam(seen,portraitYaw,(millis()-showAt)*.001f),s.show);
+  }
+  prepare(f,240);
+}
+}
+static void showStop(int i){
+  guide::seen=i>=0?city::maket::describe(city::maket::models[i].x,city::maket::models[i].y):guide::stop;
+}
 static void paint(){
+  using namespace city::maket;
   uint32_t t0=micros();
-  const bool detay=zoomIndex==detayView;
-  device.detay=detay;device.squash=.3f;device.solidFrom=size_t(-1);
-  if(detay){
-    // Detailed map: chase camera; while a stop's story plays it orbits the stop's model.
-    city::detayCamera(device,pos,dir,motion::roll,motion::pitch,showF,showStop,(millis()-arrivedAt)*.001f);
-  }else if(zoomIndex==3){
-    // "Seyir" view, the chase camera of Seyir.html (work/Map "Sürüş"): 13 m up
-    // and 18.3 m behind the walker, pitched 0.31 rad down, 146 px focal length.
-    // Ordinary buildings stand low all over the city, so the route stays in view.
-    constexpr float z=.9f;
-    device.cam.setupView(pos,motion::roll*.21f,.31f+motion::pitch*.14f,13.0f*z,18.3f*z,2*atanf(120/146.f),330,dir,240);
-    device.routeWidth=3.6f;device.routeBehind=40;device.lower=true;
+  guide::compose();
+  const Frame& f=*guide::frame;
+  // The plan stands still: draw it once, keep it, and copy it back every frame.
+  const bool plan=f.s.plan;
+  if(plan&&(fabsf(pos-guide::keptMetre)>12||guide::keptLight!=theme))guide::keptOk=false;
+  if(plan&&guide::keptOk&&guide::kept){
+    worker::start([]{memcpy(device.pixels,guide::kept,120*240*2);});
+    memcpy(device.pixels+120*240,guide::kept+120*240,120*240*2);
+    worker::wait();
   }else{
-    float close=city::walkRadius(pos)*closer;
-    float radius=zoomIndex==0?close:zoomIndex==1?close*.77f:city::overviewRadius(pos);
-    float pitch=(zoomIndex==2?.655f:city::defaultPitch)+motion::pitch*.21f;
-    device.cam.setup(pos,motion::roll*.7f,pitch,radius,dir,240);
-    device.lower=false;
+    worker::start([]{drawBase(device,*guide::frame,0,split,0);});
+    drawBase(device,f,split,240,1);
+    uint32_t mine=micros()-t0;
+    worker::wait();
+    // Move the boundary so both bands take about as long next frame.
+    if(!plan){
+      float top=worker::busy/float(split),bottom=mine/float(240-split);
+      split=constrain((split*3+int(240*bottom/(top+bottom+1e-6f)))/4,50,200);
+    }else if(guide::kept){
+      memcpy(guide::kept,device.pixels,240*240*2);
+      guide::keptOk=true;guide::keptMetre=pos;guide::keptLight=theme;
+    }
   }
-  if(detay){
-    worker::start([]{device.pen(0,split,0).scene(detay_data,detay_end-detay_data,pos,dir,theme,sceneTime);});
-    device.pen(split,240,1).scene(detay_data,detay_end-detay_data,pos,dir,theme,sceneTime);
-  }else{
-    worker::start([]{device.pen(0,split,0).scene(city_data,city_end-city_data,pos,dir,theme,sceneTime);});
-    device.pen(split,240,1).scene(city_data,city_end-city_data,pos,dir,theme,sceneTime);
-  }
-  uint32_t mine=micros()-t0;
-  worker::wait();
   uint32_t t1=micros();
-  // Move the boundary so both bands take about as long next frame.
-  float top=worker::busy/float(split),bottom=mine/float(240-split);
-  int target=int(240*bottom/(top+bottom+1e-6f));
-  split=constrain((split*3+target)/4,24,216);
-  // Edge smoothing, also split. Keep copies of the two rows at the seam.
-  std::copy(device.pixels+119*240,device.pixels+120*240,edgeAbove);
-  std::copy(device.pixels+120*240,device.pixels+121*240,edgeBelow);
-  worker::start([]{device.smoothRows(1,120,device.pixels,edgeBelow);});
-  device.smoothRows(120,239,edgeAbove,nullptr);
+  static int cut=130;            // balanced like `split`
+  worker::start([]{drawTop(device,*guide::frame,0,cut,0);});
+  drawTop(device,f,cut,240,1);
+  const uint32_t mineTop=micros()-t1;
   worker::wait();
-  if(detay){
-    int next=-1;
-    if(city::pilot()){for(int i=0;i<6;i++)if(!(announced>>i&1)){next=i;break;}}
-    else next=city::targetSite;
-    city::detayPins(device,city::pilot()?announced:0,next,showF>.5f?showStop:-1,sceneClock());
+  {
+    float top=worker::busy/float(cut),bottom=mineTop/float(240-cut);
+    cut=constrain((cut*3+int(240*bottom/(top+bottom+1e-6f)))/4,60,200);
   }
-  if(!(detay&&showF>.5f)){
-    city::annotate(device,pos,dir);
-    city::turnBadge(device,pos,dir);
+  // Turn alert from Rovia (no vibration motor): a glowing arc on that side.
+  uint32_t fl=millis()-flashAt;
+  if(flashSide&&fl<1400){
+    float w=(1-fl/1400.f)*6+1;
+    Ink<240> ink{device,0,240,device.projected[1]};
+    for(int i=0;i<16;i++){
+      float a0=(flashSide<0?3.1416f:0)+(i-8)*.085f,a1=a0+.085f;
+      ink.line({120+113*cosf(a0),120+113*sinf(a0)},{120+113*cosf(a1),120+113*sinf(a1)},w,city::rgb(0xff5a4e));
+    }
   }
-  drawLink();
-  city::iris(device,irisOpen);
+  city::iris(device,std::min(irisOpen,guide::wipe));
   uint32_t t2=micros();
   panel::ready();
   worker::start([]{panel::copyVisible(0,120);});
@@ -585,7 +698,7 @@ static void handleLine(char* js,const char* via){
     }
   }else if(!strcmp(t,"view")){
     char v[10];rovia::text(js,"v",v,sizeof v);
-    zoomIndex=!strcmp(v,"detay")?1:!strcmp(v,"genel")?2:!strcmp(v,"seyir")?3:!strcmp(v,"solen")?detayView:0;
+    setView(!strcmp(v,"detay")||!strcmp(v,"yakin")?portraitView:!strcmp(v,"genel")?planView:walkView);
     emit("{\"t\":\"ack\",\"for\":\"view\",\"v\":\"%s\"}",viewName());
   }else if(!strcmp(t,"go")){
     hold=false;paused=false;
@@ -601,7 +714,7 @@ static void handleLine(char* js,const char* via){
     emit("{\"t\":\"ack\",\"for\":\"jump\",\"i\":%d}",k);
   }else if(!strcmp(t,"arrive")){
     float i=-1;rovia::number(js,"i",i);
-    if(i>=0&&i<6){announced|=1<<int(i);arrivedStop=int(i);arrivedShow=true;arrivedAt=millis();}
+    if(i>=0&&i<6){announced|=1<<int(i);arrivedStop=int(i);showStop(arrivedStop);arrivedShow=true;arrivedAt=millis();}
   }else if(!strcmp(t,"play")){
     char n[48]={0};rovia::text(js,"name",n,sizeof n);audio::playName(n);
   }else if(!strcmp(t,"stop")){
@@ -649,7 +762,7 @@ void onWrite(BLECharacteristic& chr,const BLEConnInfo&){
 }
 bool begin(){
   // In PSRAM: internal RAM is kept for the Bluetooth controller (it fails to connect below ~10 KB).
-  queue=xQueueCreateWithCaps(24,sizeof(Msg),MALLOC_CAP_SPIRAM);
+  queue=xQueueCreateWithCaps(72,sizeof(Msg),MALLOC_CAP_SPIRAM);
   if(!queue)queue=xQueueCreate(24,sizeof(Msg));
   snprintf(name,sizeof name,"ROVIA-%04X",unsigned((ESP.getEfuseMac()>>32)&0xFFFF));
   if(!BLE.begin(name))return false;
@@ -719,7 +832,7 @@ static void handleRovia(const rv::Msg& m){
     case 0x02:
       if(len>=2){
         Serial.printf("EV rx haptic %u\n",d[1]);
-        if(d[1]==3){arrivedStop=city::pilot()?-1:city::targetSite;arrivedShow=true;arrivedAt=millis();}
+        if(d[1]==3){arrivedStop=city::pilot()?-1:city::targetSite;showStop(-1);arrivedShow=true;arrivedAt=millis();}
         else{flashSide=d[1]==1?-1:1;flashAt=millis();}
       }break;
     case 0x03:
@@ -733,7 +846,8 @@ static void handleRovia(const rv::Msg& m){
         city::guideDistance=u16(d+2);
         Serial.printf("EV rx guide turn=%u %u m\n",t,u16(d+2));
       }break;
-    case 0x08: break;  // heading: the camera follows the route instead
+    case 0x08:   // the arrow turns to where the phone points; the map keeps following the route
+      if(len>=3){guide::heading=u16(d+1)*.01745329f;guide::headingAt=millis()|1;}break;
     case 0x09:
       if(len>=8){
         rv::rxCount=std::min<int>(u16(d+2),rv::maxPts);rv::rxGot=0;
@@ -755,6 +869,7 @@ static void handleRovia(const rv::Msg& m){
             rv::pts[n2][0]=e;rv::pts[n2][1]=nn;rv::pts[n2][2]=acc;n2++;
           }
           useTrack(n2);
+          {float e,nn;rv::toCity(rv::rxStopX,rv::rxStopZ,e,nn);guide::aim(e,nn);}
           source=phoneWalk;paused=false;hold=false;dir=1;
           goal=pos=0;applyPose(true);
           Serial.printf("EV rx route %d pts %.0f m, durak=%d\n",n2,acc,city::targetSite);
@@ -769,11 +884,24 @@ static void handleRovia(const rv::Msg& m){
         Serial.printf("EV rx pose %.1f %.1f -> %.1f m (yol %.0f m)\n",rv::poseE,rv::poseN,goal,offRoute);
       }break;
     case 0x0C:
-      if(len>=2&&d[1]<=2){theme=appTheme=d[1]==2?0:d[1]==1?1:2;lightFlipped=false;Serial.printf("EV rx theme %u\n",d[1]);}break;
+      if(len>=2&&d[1]<=2){theme=d[1]==2?0:d[1]==1?1:2;Serial.printf("EV rx theme %u\n",d[1]);}break;
     case 0x0D:
-      if(len>=2&&d[1]<viewCount){zoomIndex=d[1];Serial.printf("EV rx view %u\n",d[1]);}break;
+      if(len>=2){setView(d[1]==1?portraitView:d[1]==2?planView:walkView);Serial.printf("EV rx view %u\n",d[1]);}break;
     case 0x15:
       if(len>=2){storyOn=d[1]!=0;storyAt=millis();Serial.printf("EV rx story %u\n",d[1]);}break;
+    case 0x16:   // a place on the way: index, count, kind, flags, x, z, name (UTF-8)
+      if(len>=9&&d[1]<city::maket::maxPlaces&&city::maket::places){
+        using namespace city::maket;
+        if(d[1]==0)placeCount=0;
+        if(d[1]!=placeCount)break;             // one was lost: keep what is in order
+        Place& p=places[placeCount];
+        rv::toCity(i16(d+5),i16(d+7),p.x,p.y);
+        p.kind=d[3]<12?d[3]:0;p.flags=d[4];        int n=std::min<int>(len-9,sizeof p.name-1);
+        while(n>0&&n<len-9&&(d[9+n]&0xc0)==0x80)n--;    // not in the middle of a letter
+        memcpy(p.name,d+9,n);p.name[n]=0;p.model=int8_t(modelOf(p.name,p.x,p.y));placeCount++;
+        if(placeCount==d[2]&&!city::pilot()){float e,nn;rv::toCity(rv::rxStopX,rv::rxStopZ,e,nn);guide::aim(e,nn);}
+        Serial.printf("EV rx place %u/%u kind=%u model=%d %s\n",d[1]+1,d[2],d[3],p.model,p.name);
+      }break;
     default: Serial.printf("EV rx unknown 0x%02x (%d B)\n",d[0],len);
   }
 }
@@ -790,13 +918,7 @@ void setup(){
   city::printLabel(device,6,120,139,0xbadceb);
   city::printLabel(device,7,120,155,0xbadceb);
   panel::begin();
-  device.index=city::buildIndex(city_data,city_end-city_data);
-  {
-    // The detailed map's index (78 KB) goes to PSRAM whatever its size.
-    heap_caps_malloc_extmem_enable(16);
-    device.indexDetay=city::buildIndex(detay_data,detay_end-detay_data);
-    heap_caps_malloc_extmem_enable(4096);
-  }
+  guide::begin();
   worker::begin();
   Serial.printf("EV link ble %s %s\n",rv::begin()?"ready":"FAILED",rv::name);
   {
@@ -819,6 +941,7 @@ void setup(){
   Serial.printf("EV mem audio internal_free=%u psram_free=%u\n",unsigned(heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)),unsigned(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)));
   Serial.println("Map data (c) OpenStreetMap contributors, ODbL 1.0 | https://www.openstreetmap.org/copyright");
   Serial.println(motion::begin()?"QMI8658 OK":"IMU offline: fixed view");
+  look::load();
   delay(1280);attachInterrupt(digitalPinToInterrupt(0),onButton,CHANGE);lastFrame=micros();
 }
 static void countFrame();
@@ -830,20 +953,18 @@ void loop(){
   if(linked!=wasLinked){
     wasLinked=linked;
     Serial.println(linked?"EV link connected":"EV link disconnected");
-    if(linked){linkAt=millis();standalone=false;}
+    if(linked){linkAt=millis();standalone=false;irisOpen=0;}   // greeting, then the map opens
     if(!linked&&hold)holdUntil=millis()+5000;
   }
   pumpRovia();
   static char usbLine[512];
   static size_t usbLen=0;
   while(Serial.available()){
-    // (not for 'g' screenshot and 'f' face, so the face itself can be captured)
-    if(!linked&&!standalone&&Serial.peek()!='g'&&Serial.peek()!='f'){standalone=true;irisOpen=1;}
     if(usbLen||Serial.peek()=='{'){readLines(Serial,usbLine,usbLen,sizeof usbLine,"usb");break;}
     switch(Serial.read()){
       case 'i':sensorMode();break;
       case 'n':nextScene();break;
-      case 'm':changeZoom();break;
+      case 'm':
       case 'z':buttonMap();break;   // same as a BOOT double press
       case 'b':dir=-dir;goal=pos;paused=atEnd();break;
       case 'p':toggle();break;
@@ -854,14 +975,20 @@ void loop(){
       case '-':tempo=fmaxf(60,tempo-6);break;
       case 'c':if(motion::addr)motion::calibrate();lastFrame=micros();break;
       case 'g':grabNext=true;break;
-      case 'f':standalone=false;irisOpen=0;break;   // back to the face
+      case 'e':look::next();break;              // same as a BOOT press without a phone
+      case 'a':look::toggle();break;            // same as a long press without a phone
+      case 'u':look::doze=true;break; // doze off now
+      case 'w':motion::movedAt=millis();break;  // as if picked up
+      case 'h':standalone=true;irisOpen=1;break;// development: demo map without a phone
+      case 'f':standalone=false;irisOpen=0;break;   // back to the eyes
     }
   }
   motion::update(dt);
   // Face, greeting, then the map opens; it closes again when the phone leaves.
+  look::save();
   if(!linked&&!standalone)irisOpen=fmaxf(0,irisOpen-dt*2.4f);
   else if(greeting()>=1||!linked)irisOpen=fminf(1,irisOpen+dt*1.5f);
-  if(irisOpen<=0){paintFace();countFrame();delay(8);return;}
+  if(irisOpen<=0){guide::placed=false;paintFace();countFrame();return;}
   if(hold&&int32_t(millis()-holdUntil)>=0)hold=false;
   if(source==phoneWalk){
     // Follow Rovia: glide toward the projected GPS metre, both ways.
@@ -884,13 +1011,7 @@ void loop(){
   }
   if(atEnd()&&source==demoWalk)paused=true;
   watchStops();
-  {
-    // Showcase while the stop's story plays: the walk is held there, the banner is up, or its narration sounds.
-    bool on=zoomIndex==detayView&&arrivedShow&&arrivedStop>=0&&(hold||audio::playing||millis()-arrivedAt<7000||(storyOn&&millis()-storyAt<240000));
-    if(on)showStop=arrivedStop;
-    showF+=((on?1.f:0.f)-showF)*fminf(1,dt*1.6f);
-    if(showF<.002f)showF=0;
-  }
+  guide::update(dt);
   paint();
   countFrame();
 }
@@ -901,7 +1022,7 @@ static void countFrame(){
     Serial.printf("fps %.1f | %s | %s | metre %.1f | tempo %.0f | tilt %.2f %.2f\n",
        frames*1000.0f/elapsed,measured?"IMU":source==phoneWalk?"rovia":"demo",paused?"paused":"active",
        pos,tempo,motion::roll,motion::pitch);
-    Serial.printf("ms per frame: draw %.1f | smooth+labels %.1f | display %.1f | split row %d\n",
+    Serial.printf("ms per frame: draw %.1f | route+labels %.1f | display %.1f | split row %d\n",
        prof[0]/1000.f/frames,prof[1]/1000.f/frames,prof[2]/1000.f/frames,split);
     prof[0]=prof[1]=prof[2]=0;
     lastFps=frames*1000.0f/elapsed;

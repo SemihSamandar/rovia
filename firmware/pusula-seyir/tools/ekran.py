@@ -3,13 +3,14 @@
 The firmware answers the serial command 'g' with a line
 "SEYIR-SHOT 240 240 <metre> RLE <bytes>" followed by the frame in runs of
 3 bytes: count (1..255) and an RGB565 colour, little-endian. A shot takes a
-few seconds (the board's USB serial port moves ~12 KB/s); the display pauses
+few seconds (about 10 for the eyes) (the board's USB serial port moves ~12 KB/s); the display pauses
 meanwhile.
 
     python3 tools/ekran.py PORT [out.png] [commands]
 
-commands are serial commands sent before the shot, e.g. "n" (next stop) or
-"nn". Opening the port restarts the board on macOS, so the script waits for
+commands are serial commands sent before the shot, e.g. "e" (next pair of
+eyes). Without a phone the board shows only its eyes; start with "h" to see the
+demo map, e.g. "hn" (map, next stop). Opening the port restarts the board on macOS, so the script waits for
 the walk to start. Needs pyserial. Writes PNG with Pillow, otherwise a PPM
 image (any out name ending in .ppm also gives a PPM).
 """
@@ -43,7 +44,7 @@ def shoot():
     time.sleep(.5)
     s.reset_input_buffer()
     s.write(b'g')
-    end = time.time() + 15
+    end = time.time() + 25  # the shaded eyes compress far less than the map
     buf = b''
     while time.time() < end:
         buf += s.read(65536)

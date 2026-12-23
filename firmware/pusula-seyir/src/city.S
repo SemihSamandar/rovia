@@ -1,13 +1,13 @@
 .section .rodata.map,"a"
 .balign 4
-.global city_data
-.global city_end
-city_data:
-.incbin "data/istanbul-tiles.bin"
-city_end:
+.global maket_data
+.global maket_end
+maket_data:
+.incbin "data/maket.bin"
+maket_end:
 .balign 4
-.global detay_data
-.global detay_end
-detay_data:
-.incbin "data/istanbul-detay.bin"
-detay_end:
+.global yapi_data
+.global yapi_end
+yapi_data:
+.incbin "data/yapilar.bin"
+yapi_end:

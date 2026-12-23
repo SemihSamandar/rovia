@@ -14,7 +14,7 @@
 static city::Raster<240> dev;
 int main(int argc,char** argv){
   // shot: metre,stop,show,turn,light,map (map 0 = detailed, 1 = plain map in the 3D chase view,
-  // 2 = the idle face: time, greeting 0..1)
+  // 2 = the eyes: time, greeting 0..1, mood 0..12, seconds since the button was used (0 = long ago))
   auto load=[](const char* name){
     std::vector<unsigned char> m;FILE* f=fopen(name,"rb");if(!f)exit(1);
     fseek(f,0,SEEK_END);size_t n=ftell(f);rewind(f);m.resize(n);if(fread(m.data(),1,n,f)!=n)exit(2);fclose(f);return m;};
@@ -27,13 +27,16 @@ int main(int argc,char** argv){
     while(*e){v.push_back(strtof(e,&e));if(*e==',')e++;}
     v.resize(6);shots.push_back(v);
   }
-  int cols=std::min<int>(3,shots.size()),rows=(shots.size()+2)/3,S=2;
+  const int across=shots.size()>9?5:3;
+  int cols=std::min<int>(across,shots.size()),rows=(shots.size()+across-1)/across,S=2;
   std::vector<unsigned char> out(cols*240*S*rows*240*S*3);
   for(size_t i=0;i<shots.size();i++){
     float s=shots[i][0];int stop=int(shots[i][1]),light=int(shots[i][4]);
     if(shots[i][5]==2){
       // face: time, greeting 0..1
-      city::face(dev,shots[i][0],shots[i][1]);
+      city::eyes::Look k;k.mood=k.from=int(shots[i][2]);k.greet=shots[i][1];k.since=shots[i][0]<9?9:shots[i][0];
+      if(shots[i][3]>0)k.hint=shots[i][3];
+      city::face(dev,shots[i][0],k);
     }else if(shots[i][5]==1){
       dev.detay=false;dev.squash=.3f;dev.solidFrom=size_t(-1);
       dev.cam.setupView(s,0,.31f,13.0f*.9f,18.3f*.9f,2*atanf(120/146.f),330,1,240);
@@ -48,7 +51,7 @@ int main(int argc,char** argv){
     if(shots[i][5]>2)city::iris(dev,shots[i][5]-3);
     for(int y=0;y<240*S;y++)for(int x=0;x<240*S;x++){
       unsigned c=dev.pixels[(y/S)*240+x/S];
-      size_t o=(((i/3)*240*S+y)*cols*240*S+(i%3)*240*S+x)*3;
+      size_t o=(((i/across)*240*S+y)*cols*240*S+(i%across)*240*S+x)*3;
       out[o]=c>>16;out[o+1]=c>>8;out[o+2]=c;
     }
   }

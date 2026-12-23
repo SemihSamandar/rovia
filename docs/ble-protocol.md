@@ -27,13 +27,14 @@ Bütün hesap telefonda yapılır. Pusula yalnızca gösterir, titreşir ve dü�
 | `0x05` ImageBegin | `u8 frame`, `u16 size`, `i16 userX`, `i16 userY`, `u16 heading`, `u8 n`, ardından `n` × (`i16 x`, `i16 y`) | Kullanılmıyor (v0.5'te kaldırıldı). |
 | `0x06` ImageData | `u8 frame`, `u16 offset`, ardından JPEG baytları | Kullanılmıyor (v0.5'te kaldırıldı). |
 | `0x07` Guide | `u8 turn`, `u16 distance` (metre) | Sıradaki manevra ve ona kalan yol. `turn`: `0` yok, `1` düz, `2` hafif sola, `3` sola, `4` keskin sola, `5` hafif sağa, `6` sağa, `7` keskin sağa, `8` geri dön, `9` varış |
-| `0x08` Heading | `u16 heading` (0–359°, kuzeyden) | Kullanıcının baktığı yön. Kart haritayı bu yön yukarı gelecek şekilde döndürür. |
+| `0x08` Heading | `u16 heading` (0–359°, kuzeyden) | Telefonun baktığı yön. Kart kişi okunu ve önündeki ışığı bu yöne çevirir; harita rotayı izlemeyi sürdürür. |
 | `0x09` RouteBegin | `u8 origin`, `u16 count`, `i16 stopX`, `i16 stopZ` | Seyir görünümü için yeni rota başlıyor: `count` nokta gelecek. Durak harita düzleminde. |
 | `0x0A` RouteData | `u8 origin`, `u16 start`, ardından `n` × (`i16 x`, `i16 z`) | Rota noktaları, `start` sıradan itibaren. En çok 320 nokta. |
 | `0x0B` Pose | `u8 origin`, `i16 x`, `i16 z` | Kullanıcının konumu (~1 Hz); kart iki bildirim arasını yürütür. |
 | `0x0C` Theme | `u8 theme` | Renk teması: `0` gün batımı, `1` gece, `2` gündüz. |
-| `0x0D` View | `u8 view` | Kart harita görünümü (v0.6): `0` yürüyüş (yukarıdan 3B), `1` detay, `2` genel, `3` Seyir (arkadan takip kamerası), `4` Şölen (v0.8: detaylı harita, aşağıya bakın). Eski firmware yok sayar. |
-| `0x15` Story | `u8 on` | v0.8: anlatım telefonda başladı (`1`) ya da bitti (`0`). Şölen haritasında kamera bu sürede durağın modelinin etrafında döner. Kart 4 dakika sonra kendiliğinden bitmiş sayar. |
+| `0x0D` View | `u8 view` | Haritanın çerçevesi (v0.9): `0` yürüyüş, `1` durak yakından, `2` bütün rota. Eski `3` ve `4` yürüyüş sayılır. |
+| `0x15` Story | `u8 on` | Anlatım telefonda başladı (`1`) ya da bitti (`0`). Kart bu sürede durağı yakından gösterir; 4 dakika sonra kendiliğinden bitmiş sayar. |
+| `0x16` Place | `u8 index`, `u8 count`, `u8 kind`, `u8 flags`, `i16 x`, `i16 z`, ad (UTF-8, en çok 40 bayt) | v0.9: günün durağı (`flags` bit 0) ya da aralardaki öneri. `kind`: `INTERESTS` sırası (`src/lib/types.ts`). `index` 0 listeyi baştan başlatır; sıra bozulursa kart sonrakileri atlar. En çok 48 yer. |
 
 Örnek: yön 135°, mesafe 420 m → `01 87 00 A4 01`
 
@@ -73,33 +74,19 @@ eklenecek ve bu verilerle çizilecek (`firmware/rovia-compass/src/main.cpp`, `dr
 Örnek: 2 noktalı rota, durak (100 m, −40 m) → `09 01 02 00 90 01 60 FF`, ardından
 `0A 01 00 00 00 00 00 00 90 01 60 FF`; konum (12,5 m, −3 m) → `0B 01 32 00 F4 FF`.
 
-## Pusula–Seyir firmware'i (v0.6)
+## Pusula–Seyir firmware'i (v0.9): maket harita
 
-`firmware/pusula-seyir/` Tarihi Yarımada'nın 3B haritasını (OpenStreetMap binaları, 32 m karolar) kartın
-flash belleğinde taşır ve bu protokolle telefondan gelen rotayı haritanın üzerine çizer.
+`firmware/pusula-seyir/` pilot bölgenin (Tarihi Yarımada, Haliç, Galata) maketini kartın flash belleğinde taşır.
+Tek harita vardır; ayrıntısı `firmware/pusula-seyir/README.md` içinde.
 
-- Rota (`0x09`/`0x0A`) kartın kendi düzlemine çevrilir; konum (`0x0B`) rotaya izdüşürülür ve kamera
-  oraya kayar. Rota gelmeden önce kart pilot rotada (Ayasofya → Galata Kulesi) demo yürüyüşü yapar.
-- Rotanın sonundaki durak kırmızı iğneyle işaretlenir; durak Ayasofya, Gülhane, Sirkeci, Yeni Cami,
-  Galata Köprüsü ya da Galata Kulesi'ne 160 m'den yakınsa adı etikette yazar.
-- `0x07` Guide: üstteki dönüş rozeti (sol/sağ ve mesafe). `0x02` Haptic: `3` ekranda "Vardınız" kartı,
-  `1`/`2` ekran kenarında sol/sağ ışık. `0x0C` Theme: `0` gün batımı, `1` gece, `2` gündüz renkleri.
-  `0x03` Idle: kart demo rotasına döner. `0x01` Nav ve `0x08` Heading kayda geçer, çizimi değiştirmez.
-- BOOT düğmesi: tek basış `3` (duraklat/devam), uzun basış `2` (durağı geç), çift basış kartta sırayla geçer: 3B harita (View `3`) → 8-bit harita (View `4`) → 8-bit haritanın öbür ışığı (gündüz ↔ gece) → yeniden 3B harita (uygulamanın seçtiği ışıkla). Kart 3B haritayla açılır; 3B haritada sıradan binalar her yerde alçak durur (yüksekliğin 0,3'ü), duraklardaki yapılar tam boydadır ve güzergâhın önündeki kısmı ince bir çizgiyle her şeyin üstünde de görünür.
-- Telefon bağlı değilken kart harita yerine bekleme yüzünü gösterir (göz kırpan iki göz, bekleyen üç nokta). Bağlanınca 1,5 sn'lik selam oynar ve harita ortadan açılır; bağlantı kopunca yüz geri gelir. Yüz ekrandayken BOOT'a ilk basış demo haritayı açar.
-- Üstteki nokta: gri bağlı değil, mavi bağlı, turuncu 6 sn'dir konum gelmiyor.
+- Rota (`0x09`/`0x0A`) kartın kendi düzlemine çevrilir, konum (`0x0B`) rotaya izdüşürülür. Kişi rotadan 26 m'den çok
+  uzaklaşırsa kart gerçek konumu ve rotaya dönüş çizgisini gösterir (16 m'nin altında yeniden rotaya oturur).
+- Durak adı `0x16` yerlerinden, yoksa karttaki yer listesinden (`src/data/pois.ts`) bulunur. Adı ya da konumu 30 3B yapıdan
+  birine uyarsa model, uymazsa türünün simgesi gösterilir.
+- `0x07` Guide üstteki dönüş levhasıdır. `0x02` Haptic: `3` varış gösterisi, `1`/`2` ekran kenarında sol/sağ ışık.
+  `0x03` Idle: kart pilot rotaya döner. `0x01` Nav yalnızca kayda geçer.
+- 15 sn konum gelmezse "Konum bekleniyor" yazar.
+- BOOT: tek basış `3` (duraklat/devam), uzun basış `2` (durağı geç), çift basış kartta yürüyüş → bütün rota → yakından.
+- Telefon bağlı değilken kart hiç harita göstermez; 13 bekleme ekranından biri görünür. Bu sırada BOOT: kısa basış sıradaki
+  ekran, uzun basış otomatik değişim. Bağlanınca yaklaşık 2 sn'lik selam oynar ve harita ortadan açılır.
 
-### Şölen haritası (v0.8, `0x0D` View = `4`)
-
-Uygulamadaki harita seçim ekranı (`src/app/map-style.tsx`) iki harita sunar: **Normal** (yukarıdaki
-görünümler) ve **Şölen**. Şölen ayrı bir karo dosyasından çizilir (`data/istanbul-detay.bin`):
-
-- Zemin düz ve renklidir; sıradan binalar renkli çatı parselleri olarak düz çizilir, böylece güzergâh hiçbir yerde
-  kapanmaz ve geniş mavi şerit olarak net okunur. `0x0C` Theme bu haritada da geçerlidir; gece temasında harita koyu maviye döner ve durak yapılarının pencereleri yanar. Uygulama temayı harita seçim ekranındaki ışık seçimine göre yollar: otomatik (saate göre), gündüz ya da gece.
-- Yalnız altı durak 3B ve özenle modellenmiştir (gölgeleriyle): Ayasofya, Gülhane kapısı, Sirkeci Garı, Yeni Cami, Galata Köprüsü
-  (kuleler, fenerler, oltalı balıkçılar, Haliç'te vapurlar) ve Galata Kulesi.
-- Duraklar numaralı iğnelerle gösterilir: sıradaki pembe, gidilen yeşil, diğerleri sarı.
-- Varışta (`0x02` Haptic `3`) kamera yapının etrafında ağır ağır döner; üstte durak numarası, altta
-  hoparlör simgesi çıkar. Dönüş 7 sn sürer; `0x15` Story `1` ile anlatım bitene (`0`) kadar, kart
-  anlatımı kendi hoparlöründen çalıyorsa çalma bitene kadar uzar.
-- Rota pilot duraklardan birine 160 m'den yakın bitmiyorsa kamera dönmez, yalnız takip eder.

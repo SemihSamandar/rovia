@@ -21,7 +21,7 @@ SERVICE = "7a1e0001-5f3c-4b8e-9d2a-0c0f0a0b0001"
 NAV = "7a1e0002-5f3c-4b8e-9d2a-0c0f0a0b0001"
 BUTTON = "7a1e0003-5f3c-4b8e-9d2a-0c0f0a0b0001"
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-VIEWS = {"yuruyus": 0, "detay": 1, "genel": 2, "seyir": 3, "solen": 4}
+VIEWS = {"yuruyus": 0, "detay": 1, "genel": 2, "yakin": 1}
 # Rovia harita düzlemi (src/lib/cardMap.ts)
 LAT0, LNG0, M = 41.011, 28.9675, 111320.0
 KX = M * math.cos(math.radians(LAT0))
@@ -81,6 +81,16 @@ class Sim:
             body = b"".join(struct.pack("<hh", q(x), q(z)) for x, z in chunk)
             await self.w(struct.pack("<BBH", 0x0A, 1, i) + body, None)
 
+    async def send_places(self):
+        # Günün durakları (bayrak 1) ve aralarda önerilen yerler: 0x16
+        kinds = [1, 7, 0, 1, 9, 8]
+        items = [(st["ad"], self.at(st["m"]), kinds[i], 1) for i, st in enumerate(self.story)]
+        items += [("Hafız Mustafa 1864", (41.01452, 28.97640), 4, 0), ("Çay ocağı", (41.0099, 28.9712), 5, 0),
+                  ("Hasırcılar Çarşısı", (41.0170, 28.9690), 6, 0)]
+        for i, (name, (lat, lng), kind, flags) in enumerate(items):
+            x, z = to_map(lat, lng)
+            await self.w(struct.pack("<BBBBBhh", 0x16, i, len(items), kind, flags, q(x), q(z)) + name.encode()[:40], f"Place {name}")
+
     def turn_ahead(self, s, s_end):
         # Rota geometrisinden sıradaki belirgin dönüş: (tür, mesafe)
         for k in range(1, len(self.pts) - 1):
@@ -134,10 +144,11 @@ class Sim:
             self.note("bilgi", f"bağlandı: {dev.name} (MTU {self.mtu})")
             await c.start_notify(BUTTON, self.on_button)
             hour = datetime.datetime.now().hour
-            theme = 2 if 8 <= hour < 17 else 0 if (17 <= hour < 20 or 6 <= hour < 8) else 1
+            theme = {"gunduz": 2, "gece": 1, "aksam": 0}[self.a.isik] if self.a.isik else 2 if 8 <= hour < 17 else 0 if (17 <= hour < 20 or 6 <= hour < 8) else 1
             await self.w(bytes([0x0C, theme]), f"Theme {theme}")
             if self.a.gorunum:
                 await self.w(bytes([0x0D, VIEWS[self.a.gorunum]]), f"View {self.a.gorunum}")
+            await self.send_places()
             stops = [st["m"] for st in self.story]
             s = max(0.0, stops[self.a.durak] - 120) if self.a.durak else 0.0
             for i, target in enumerate(stops):
@@ -150,6 +161,9 @@ class Sim:
                         s = min(target, s + self.a.hiz)
                         x, z = to_map(*self.at(s))
                         await self.w(struct.pack("<BBhh", 0x0B, 1, q(x), q(z)), None)
+                        a, b = self.at(s), self.at(s + 6)
+                        yon = math.degrees(math.atan2((b[1] - a[1]) * KX / M, b[0] - a[0])) % 360
+                        await self.w(struct.pack("<BH", 0x08, int(yon)), None)
                         g = self.turn_ahead(s, target)
                         g = (g[0], int(round(g[1] / 5) * 5))
                         if g != last_guide:
@@ -170,6 +184,7 @@ def main():
     ap.add_argument("--hiz", type=float, default=2.5, help="metre/saniye (1.4 gerçek yürüyüş, uygulamanın demosu 2.5)")
     ap.add_argument("--durak", type=int, default=0, help="bu durağın 120 m öncesinden başla (0-5)")
     ap.add_argument("--mevsim", choices=["kis", "ilkbahar", "yaz", "sonbahar"])
+    ap.add_argument("--isik", choices=["gunduz", "aksam", "gece"], help="harita ışığı (yoksa saate göre)")
     ap.add_argument("--gorunum", choices=list(VIEWS))
     ap.add_argument("--sessiz", action="store_true", help="seslendirme yapma")
     asyncio.run(Sim(ap.parse_args()).run())

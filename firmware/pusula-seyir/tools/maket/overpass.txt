@@ -1,0 +1,15 @@
+[out:json][timeout:120];
+(way["building"](41.0005,28.9355,41.0395,28.9905);
+relation["building"]["type"="multipolygon"](41.0005,28.9355,41.0395,28.9905);
+way["highway"](41.0005,28.9355,41.0395,28.9905);
+way["railway"~"tram|rail|funicular"](41.0005,28.9355,41.0395,28.9905);
+way["natural"~"coastline|water"](40.985,28.91,41.06,29.02);
+relation["natural"="water"](41.0005,28.9355,41.0395,28.9905);
+way["leisure"~"park|garden|pitch"](41.0005,28.9355,41.0395,28.9905);
+relation["leisure"~"park|garden"](41.0005,28.9355,41.0395,28.9905);
+way["landuse"~"grass|forest|cemetery|recreation_ground"](41.0005,28.9355,41.0395,28.9905);
+way["natural"~"wood|scrub"](41.0005,28.9355,41.0395,28.9905);
+way["man_made"~"pier|bridge"](41.0005,28.9355,41.0395,28.9905);
+way["place"="square"](41.0005,28.9355,41.0395,28.9905);
+node["natural"="tree"](41.0005,28.9355,41.0395,28.9905);
+);out body geom;
