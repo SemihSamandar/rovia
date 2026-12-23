@@ -50,8 +50,8 @@ function stepsFromLine(line: Coordinate[]): RouteStep[] {
 function bundledLeg(a: Point, b: Point): WalkingRoute | null {
   const pts = bundled[`${a.id}>${b.id}`];
   if (!pts) return null;
-  // Çizgi yolun üstünde başlar ve biter: durakların kendisine bağla.
-  const line = [coord(a), ...pts.map(([latitude, longitude]) => ({ latitude, longitude })), coord(b)].filter(
+  // Baştaki durağa bağla; sonu yolda, yapının yanında kalır (Apple'ın yolu gibi): anlatım orada başlar.
+  const line = [coord(a), ...pts.map(([latitude, longitude]) => ({ latitude, longitude }))].filter(
     (c, i, all) => i === 0 || distance(latLng(all[i - 1]), latLng(c)) > 1,
   );
   return line.length >= 2 ? { line, steps: stepsFromLine(line) } : null;

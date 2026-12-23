@@ -27,7 +27,7 @@ Bütün hesap telefonda yapılır. Pusula yalnızca gösterir, titreşir ve dü�
 | `0x05` ImageBegin | `u8 frame`, `u16 size`, `i16 userX`, `i16 userY`, `u16 heading`, `u8 n`, ardından `n` × (`i16 x`, `i16 y`) | Kullanılmıyor (v0.5'te kaldırıldı). |
 | `0x06` ImageData | `u8 frame`, `u16 offset`, ardından JPEG baytları | Kullanılmıyor (v0.5'te kaldırıldı). |
 | `0x07` Guide | `u8 turn`, `u16 distance` (metre) | Sıradaki manevra ve ona kalan yol. `turn`: `0` yok, `1` düz, `2` hafif sola, `3` sola, `4` keskin sola, `5` hafif sağa, `6` sağa, `7` keskin sağa, `8` geri dön, `9` varış |
-| `0x08` Heading | `u16 heading` (0–359°, kuzeyden) | Telefonun baktığı yön. Kart kişi okunu ve önündeki ışığı bu yöne çevirir; harita rotayı izlemeyi sürdürür. |
+| `0x08` Heading | `u16 heading` (0–359°, kuzeyden) | Telefondaki haritanın yönü (yürürken gidiş yönü, dururken telefonun baktığı yön). Kart haritası da bu yöne döner. |
 | `0x09` RouteBegin | `u8 origin`, `u16 count`, `i16 stopX`, `i16 stopZ` | Seyir görünümü için yeni rota başlıyor: `count` nokta gelecek. Durak harita düzleminde. |
 | `0x0A` RouteData | `u8 origin`, `u16 start`, ardından `n` × (`i16 x`, `i16 z`) | Rota noktaları, `start` sıradan itibaren. En çok 320 nokta. |
 | `0x0B` Pose | `u8 origin`, `i16 x`, `i16 z` | Kullanıcının konumu (~1 Hz); kart iki bildirim arasını yürütür. |
@@ -79,8 +79,8 @@ eklenecek ve bu verilerle çizilecek (`firmware/rovia-compass/src/main.cpp`, `dr
 `firmware/pusula-seyir/` pilot bölgenin (Tarihi Yarımada, Haliç, Galata) maketini kartın flash belleğinde taşır.
 Tek harita vardır; ayrıntısı `firmware/pusula-seyir/README.md` içinde.
 
-- Rota (`0x09`/`0x0A`) kartın kendi düzlemine çevrilir, konum (`0x0B`) rotaya izdüşürülür. Kişi rotadan 26 m'den çok
-  uzaklaşırsa kart gerçek konumu ve rotaya dönüş çizgisini gösterir (16 m'nin altında yeniden rotaya oturur).
+- Rota (`0x09`/`0x0A`) kartın kendi düzlemine çevrilir, kişi işareti her zaman gelen konumdadır (`0x0B`), rotaya
+  yapıştırılmaz. Rotaya izdüşüm yalnız kalan yol içindir. 26 m'den çok uzaklaşınca rotaya dönüş çizgisi de görünür (16 m'nin altında kalkar).
 - Durak adı `0x16` yerlerinden, yoksa karttaki yer listesinden (`src/data/pois.ts`) bulunur. Adı ya da konumu 30 3B yapıdan
   birine uyarsa model, uymazsa türünün simgesi gösterilir.
 - `0x07` Guide üstteki dönüş levhasıdır. `0x02` Haptic: `3` varış gösterisi, `1`/`2` ekran kenarında sol/sağ ışık.

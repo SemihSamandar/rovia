@@ -24,6 +24,7 @@ extern "C" const unsigned char maket_data[],yapi_data[];
 #include "keys.h"
 #include "audio.h"
 #include "maket.h"
+#include "birth.h"
 
 namespace panel {
 constexpr int dc=8, cs=9, clk=10, mosi=11;
@@ -377,50 +378,73 @@ static void handleAction(WalkButton::Action a){
     default:break;
   }
 }
-// Without a phone the card shows only its eyes (eyes.h), never a map. BOOT then
-// belongs to the eyes: a press brings the next mood, a long press switches the
-// automatic change on or off. Both are remembered over a restart.
+// Without a phone the card shows only its eyes (eyes.h, reel.h), never a map. They
+// flow by on their own, quickly after the start-up film and then slower and slower.
+// BOOT: a press brings the next one, a long press stops the flow on the one that
+// shows, or lets it go on. Both are remembered over a restart.
 // `standalone` is for development only: the USB key 'h' shows the demo map.
 static bool standalone=false;
 static float irisOpen=0;
 static uint32_t linkAt=0;
 namespace look {
-constexpr uint32_t every=8000,sceneTime=20000;   // automatic change: eyes, scenes
-constexpr uint32_t still=60000;                  // the eyes doze off after lying still this long
-int mood=0,from=0,hintKind=0;
-bool automatic=false,unsaved=false;
-uint32_t changedAt=0,usedAt=0,shownAt=0,sleptAt=0,wokeAt=0;
+namespace reel=city::reel;
+constexpr uint32_t still=300000;                 // the eyes doze off after lying still this long
+int place=0;                                     // in reel::row
+int mood=reel::row[0],from=reel::row[0],hintKind=0;
+bool automatic=true,unsaved=false;
+uint32_t changedAt=0,usedAt=0,shownAt=0,sleptAt=0,wokeAt=0,flowFrom=0;
+int flown=99;                                    // changes since the film
 bool hinted=false,asleep=false,woken=false,doze=false;
-void set(int m){from=mood;mood=m;changedAt=millis();}
+bool isFlat(int m){return m>=reel::flat;}
+bool isScene(int m){return !isFlat(m)&&city::eyes::scenic(m);}
+void go(int p){place=(p+reel::rowCount)%reel::rowCount;from=mood;mood=reel::row[place];changedAt=millis();}
+// How long the one that shows stays.
+uint32_t stay(){
+  static const uint16_t first[]={1100,1500,2100,2900,4000,5500};
+  return flown<6?first[flown]:isScene(mood)?13000:isFlat(mood)?9000:8000;
+}
+// After the film: the flow, or the face it was stopped on.
+void start(){
+  const uint32_t now=millis();
+  flowFrom=now;shownAt=now;asleep=woken=false;
+  if(automatic){place=0;mood=from=reel::row[0];changedAt=now-2000;flown=0;usedAt=now;}
+  else if(place){const int p=place;place=0;mood=reel::row[0];go(p);Serial.printf("Eyes: stopped on %d\n",place+1);}
+  else{mood=from=reel::row[0];changedAt=now-2000;}
+}
+void flow(){
+  if(!automatic||linked||asleep)return;
+  const uint32_t shown=millis()-std::max(changedAt,flown?0u:shownAt);
+  if(shown>=stay()){go(place+1);if(flown<99)flown++;Serial.printf("Eyes: flows to %d\n",place+1);}
+}
 void used(int kind){hintKind=kind;hinted=true;usedAt=millis();unsaved=true;}
 void wake(){
   if(!asleep)return;
-  asleep=false;woken=true;wokeAt=millis();from=city::eyes::sleepy;changedAt=wokeAt-200;
+  asleep=false;woken=true;wokeAt=millis();from=city::eyes::sleepy;changedAt=wokeAt-(isFlat(mood)?0:200);
   Serial.println("Eyes: awake");
 }
 // A nap when the card has not been touched for a while. Scenes play on.
 void rest(){
   const uint32_t now=millis(),since=std::max(motion::movedAt,std::max(usedAt,shownAt));
-  if(!asleep&&motion::addr&&!linked&&!city::eyes::scenic(mood)&&(doze||now-since>still)&&!(automatic&&now-changedAt<1000)){
+  if(!asleep&&motion::addr&&!linked&&!isScene(mood)&&(doze||now-since>still)&&now-changedAt>1000){
     asleep=true;doze=false;sleptAt=now;from=mood;changedAt=now;Serial.println("Eyes: asleep");
   }else if(asleep&&(linked||int32_t(motion::movedAt-sleptAt)>0))wake();
 }
-void next(){if(asleep)wake();set((mood+1)%city::eyes::moods);used(0);Serial.printf("Eyes: mood %d\n",mood+1);}
-void toggle(){automatic=!automatic;changedAt=std::min(changedAt,millis());used(automatic?1:2);Serial.printf("Eyes: automatic %s\n",automatic?"on":"off");}
+void next(){if(asleep)wake();go(place+1);flown=99;used(0);Serial.printf("Eyes: %d of %d\n",place+1,reel::rowCount);}
+void toggle(){automatic=!automatic;changedAt=std::min(changedAt,millis());flown=99;used(automatic?1:2);Serial.printf("Eyes: flow %s\n",automatic?"on":"off");}
 void load(){
   Preferences store;
-  if(store.begin("gozler",true)){
-    mood=from=store.getUChar("yuz",0)%city::eyes::moods;automatic=store.getBool("oto",false);store.end();
-  }
+  if(store.begin("akis",true)){place=store.getUChar("yer",0)%reel::rowCount;automatic=store.getBool("akar",true);store.end();}
+  mood=from=reel::row[place];
 }
 // One flash write, two seconds after the last press.
 void save(){
   if(!unsaved||millis()-usedAt<2000)return;
   unsaved=false;
   Preferences store;
-  if(store.begin("gozler",false)){store.putUChar("yuz",uint8_t(mood));store.putBool("oto",automatic);store.end();}
+  if(store.begin("akis",false)){store.putUChar("yer",uint8_t(place));store.putBool("akar",automatic);store.end();}
 }
 }
+static bool filmRuns();static void filmSkip();
 static void readButton(){
   static WalkButton key;
   static uint32_t last=0,start=0;
@@ -436,6 +460,7 @@ static void readButton(){
     if(active){start=t;eyesUp=eyesNow;}
     else if(eyesUp!=eyesNow)continue;
     else if(!eyesNow)handleAction(key.release(t,t-start));
+    else if(filmRuns()){if(t-start>=35)filmSkip();}
     else if(t-start>=750)look::toggle();
     else if(t-start>=35)look::next();
   }
@@ -489,16 +514,77 @@ static float sceneClock(){return millis()*.001f;}
 constexpr float greetSeconds=1.9f;
 static float greeting(){return linked?fminf((millis()-linkAt)*.001f/greetSeconds,1):0;}
 static int faceSplit=120;
+// The start-up film (birth.h). A phone or a press of BOOT ends it at once.
+namespace film {
+uint32_t from=0;bool on=false;
+float time(){return (millis()-from)*.001f;}
+void begin(){from=millis();on=true;}
+void skip(){if(on)from=millis()-uint32_t(city::birth::length*1000);}
+}
+static bool filmRuns(){return film::on;}
+static void filmSkip(){film::skip();}
+static void showFace(){
+  const uint32_t t2=micros();
+  panel::ready();
+  worker::start([]{panel::copyVisible(0,120);});
+  panel::copyVisible(120,240);
+  worker::wait();
+  panel::send();
+  prof[2]+=micros()-t2;
+  if(grabNext){grabNext=false;sendShot();}
+}
 static void paintFace(){
   static city::eyes::Pose pose;
   static uint32_t last=0;
   const uint32_t now=millis(),t0=micros();
+  if(film::on&&(linked||film::time()>=city::birth::length)){film::on=false;look::start();last=now;Serial.printf("EV film end %.1f s\n",film::time());}
+  if(film::on){
+    static city::birth::Pose* b=new city::birth::Pose;static city::birth::Pose* shared;shared=b;
+    city::birth::pose(*b,film::time());
+    worker::start([]{city::birth::draw(device,0,faceSplit,*shared);});
+    city::birth::draw(device,faceSplit,240,*b);
+    const uint32_t mine=micros()-t0;
+    worker::wait();
+    prof[0]+=micros()-t0;
+    faceSplit=constrain((faceSplit*3+int(240*(mine/float(240-faceSplit))/(worker::busy/float(faceSplit)+mine/float(240-faceSplit)+1e-6f)))/4,60,180);
+    showFace();
+    last=now;
+    return;
+  }
   if(now-last>500)look::shownAt=now;   // just back from the map: wake up
   last=now;
   look::rest();
-  if(look::automatic&&!linked&&!look::asleep&&now-look::changedAt>=(city::eyes::scenic(look::mood)?look::sceneTime:look::every))look::set((look::mood+1)%city::eyes::moods);
+  look::flow();
+  // Two kinds of faces take turns: flat ones shut their eyes, the others leave and
+  // arrive behind a round curtain.
+  const float since=(now-look::changedAt)*.001f;
+  const bool greets=greeting()>0;
+  const bool swap=!greets&&!look::asleep&&look::from!=look::mood&&(look::isFlat(look::from)||look::isFlat(look::mood));
+  const bool before=swap&&since<.15f;
+  const int face=before?look::from:look::mood;
+  static float curtain,clock;static city::reel::Live live;static int flatFace;
+  curtain=1;
+  if(look::isFlat(face)&&!greets&&!look::asleep){
+    clock=fmodf((now-look::flowFrom)*.001f,3600)+city::birth::handover;flatFace=face-city::reel::flat;
+    live=city::reel::life(clock,-motion::pitch*.8f,-motion::roll*.8f);
+    if(before)live.open*=1-city::eyes::ease(since/.13f);
+    else if(swap){live.open*=city::eyes::ease((since-.17f)/.15f);live.scale*=1+.10f*expf(-(since-.15f)*9)*cosf((since-.15f)*24);}
+    static float hint;static int hintKind;
+    hint=look::hinted?(now-look::usedAt)*.001f:9;hintKind=look::hintKind;
+    pose.time=clock;pose.hint=hint;pose.hintKind=hintKind;pose.place=look::place;pose.count=city::reel::rowCount;pose.lid=0x4060a0;
+    auto band=[](int a,int b){city::reel::draw(device,a,b,flatFace,live,clock);city::eyes::Brush<240> brush{device,a,b};city::eyes::footer(brush,pose,false);};
+    static decltype(band)* shared;shared=&band;
+    worker::start([]{(*shared)(0,faceSplit);});
+    band(faceSplit,240);
+  }else{
   city::eyes::Look k;
-  k.mood=look::mood;k.from=look::from;k.since=(now-look::changedAt)*.001f;k.shown=(now-look::shownAt)*.001f;
+  auto glossy=[](int m){return look::isFlat(m)?int(city::eyes::happy):m;};
+  k.mood=glossy(face);k.from=swap||greets?k.mood:glossy(look::from);k.since=since;k.shown=(now-look::shownAt)*.001f;
+  if(swap){
+    if(before){k.since=9;curtain=1-since/.15f;}
+    else{k.since=since-.15f;k.shown=.12f+k.since;curtain=(since-.15f)/.3f;}
+  }
+  k.place=look::place;k.count=city::reel::rowCount;
   if(look::asleep){k.mood=city::eyes::sleepy;k.sleep=city::eyes::ease((now-look::sleptAt)*.001f/2.5f-.4f);}
   if(look::woken)k.woke=(now-look::wokeAt)*.001f;
   k.greet=greeting();
@@ -508,22 +594,17 @@ static void paintFace(){
   // axes swap; it measures the reaction to gravity, and the pupils roll down.
   k.tiltX=-motion::pitch*.8f;k.tiltY=-motion::roll*.8f;
   pose=city::eyes::pose(fmodf(now*.001f,3600),k);
-  worker::start([]{city::eyes::draw(device,0,faceSplit,pose);});
+  worker::start([]{city::eyes::draw(device,0,faceSplit,pose);city::reel::curtain(device,0,faceSplit,curtain);});
   city::eyes::draw(device,faceSplit,240,pose);
+  city::reel::curtain(device,faceSplit,240,curtain);
+  }
   const uint32_t mine=micros()-t0;
   worker::wait();
   prof[0]+=micros()-t0;
   // Same balancing as in paint().
   float top=worker::busy/float(faceSplit),bottom=mine/float(240-faceSplit);
   faceSplit=constrain((faceSplit*3+int(240*bottom/(top+bottom+1e-6f)))/4,60,180);
-  const uint32_t t2=micros();
-  panel::ready();
-  worker::start([]{panel::copyVisible(0,120);});
-  panel::copyVisible(120,240);
-  worker::wait();
-  panel::send();
-  prof[2]+=micros()-t2;
-  if(grabNext){grabNext=false;sendShot();}
+  showFace();
 }
 // ---- The map (maket.h) ----------------------------------------------------------
 namespace rv{extern bool havePose;extern float poseE,poseN;}
@@ -552,20 +633,22 @@ void update(float dt){
     int next=5;for(int i=0;i<6;i++)if(!(announced>>i&1)&&city::stops[i]>pos-12){next=i;break;}
     if(stop.model!=next){aim(models[next].x,models[next].y);stop.model=next;strncpy(stop.name,models[next].name,sizeof stop.name-1);}
   }
-  // The walker: on the route while near it, at the real position when away from it.
+  // The walker stands exactly where the phone says, on or off the route: both maps show one place.
   const bool real=source==phoneWalk&&!city::pilot()&&rv::havePose;
   stray=real&&(stray?offRoute>16:offRoute>26);
   city::V p=city::place(pos);
-  if(stray)p={rv::poseE,rv::poseN,0};
+  if(real)p={rv::poseE,rv::poseN,0};
   if(!placed||hypotf(p.x-x,p.y-y)>150){x=p.x;y=p.y;}
-  const float w=1-expf(-dt*(stray?2.f:7.f));
+  const float w=1-expf(-dt*5);
   x+=(p.x-x)*w;y+=(p.y-y)*w;
-  const float way=stray?atan2f(city::place(pos).x-x,city::place(pos).y-y):city::heading(pos,dir);
+  // Turned like the phone's map: the way it walks, or points when standing. The route's way until it says.
+  if(!linked)headingAt=0;
+  const bool points=linked&&headingAt;
+  const float way=points?heading:stray?atan2f(city::place(pos).x-x,city::place(pos).y-y):city::heading(pos,dir);
   if(!placed)yaw=facing=way;
   placed=true;
-  yaw=turnTo(yaw,way,1-expf(-dt*1.9f));
-  const bool points=linked&&headingAt&&millis()-headingAt<60000;
-  facing=turnTo(facing,points?heading:way,1-expf(-dt*6));
+  yaw=turnTo(yaw,way,1-expf(-dt*(points?3.2f:1.9f)));
+  facing=turnTo(facing,way,1-expf(-dt*6));
   // The stop's portrait: on arrival while its story plays, or chosen with BOOT.
   const bool there=arrivedShow&&(hold||audio::playing||millis()-arrivedAt<9000||(storyOn&&millis()-storyAt<240000));
   const bool want=there||zoomIndex==portraitView;
@@ -846,7 +929,7 @@ static void handleRovia(const rv::Msg& m){
         city::guideDistance=u16(d+2);
         Serial.printf("EV rx guide turn=%u %u m\n",t,u16(d+2));
       }break;
-    case 0x08:   // the arrow turns to where the phone points; the map keeps following the route
+    case 0x08:   // the way the phone's map is turned: ours turns with it
       if(len>=3){guide::heading=u16(d+1)*.01745329f;guide::headingAt=millis()|1;}break;
     case 0x09:
       if(len>=8){
@@ -913,10 +996,7 @@ void setup(){
   Serial.printf("EV mem boot internal_free=%u largest=%u\n",unsigned(heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)),unsigned(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)));
   Serial.setTxBufferSize(4096);  // before begin; screenshots go out in big writes
   Serial.begin(115200);pinMode(0,INPUT_PULLUP);
-  std::fill(device.pixels,device.pixels+240*240,city::rgb(0x112a40));
-  city::printLabel(device,8,120,91,0xffffff);
-  city::printLabel(device,6,120,139,0xbadceb);
-  city::printLabel(device,7,120,155,0xbadceb);
+  std::fill(device.pixels,device.pixels+240*240,city::rgb(city::reel::night));   // dark until the film starts
   panel::begin();
   guide::begin();
   worker::begin();
@@ -942,7 +1022,7 @@ void setup(){
   Serial.println("Map data (c) OpenStreetMap contributors, ODbL 1.0 | https://www.openstreetmap.org/copyright");
   Serial.println(motion::begin()?"QMI8658 OK":"IMU offline: fixed view");
   look::load();
-  delay(1280);attachInterrupt(digitalPinToInterrupt(0),onButton,CHANGE);lastFrame=micros();
+  film::begin();attachInterrupt(digitalPinToInterrupt(0),onButton,CHANGE);lastFrame=micros();
 }
 static void countFrame();
 void loop(){
@@ -975,6 +1055,7 @@ void loop(){
       case '-':tempo=fmaxf(60,tempo-6);break;
       case 'c':if(motion::addr)motion::calibrate();lastFrame=micros();break;
       case 'g':grabNext=true;break;
+      case 'k':film::begin();break;             // the start-up film again
       case 'e':look::next();break;              // same as a BOOT press without a phone
       case 'a':look::toggle();break;            // same as a long press without a phone
       case 'u':look::doze=true;break; // doze off now

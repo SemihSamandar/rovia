@@ -61,6 +61,7 @@ struct Look{
   float hint=9;            // seconds since the button was used
   float sleep=0;           // 0..1 while dozing off because the card lies still
   float woke=9;            // seconds since it was picked up again
+  int place=0,count=1;     // which one of the row, for the dots after a press
   int hintKind=0;          // 0: mood number, 1: automatic on, 2: automatic off
 };
 struct Eye{float x,y,a,b,ix,iy,iris,pupil,top,tilt,topCurve,bot,botCurve,brow,browTilt,browCurve;};
@@ -69,7 +70,7 @@ struct Pose{
   float shown;
   float show;              // 0..1 props and scenes of this mood: they leave before a change and arrive after it
   float sleep,needleX,needleY,lens,hole,flash,planeX,planeY,planeWay,gullX,gullY;
-  int mood;float time,since,greet,close,hint;int hintKind;
+  int mood;float time,since,greet,close,hint;int hintKind,place,count;
   unsigned irisLight,irisDark,lid,skyTop,skyBottom;
 };
 inline Pose pose(float time,const Look& k){
@@ -171,6 +172,12 @@ inline Pose pose(float time,const Look& k){
   }
   // Picked up after a nap: eyes wide open for a moment.
   if(k.woke<1.6f){float hit=expf(-k.woke*2.2f);scale*=1+.08f*hit;pupil*=1-.45f*hit;browAdd+=8*hit;shut*=1-hit;}
+  // The head goes with a glance, a moment behind the pupils.
+  float headX=0;
+  if(mood==happy||mood==curious||mood==love||mood==excited){
+    const float late=ease((time-cell*hold-.09f)/.4f);
+    gx*=1.35f;headX=lerp(noise(c*2+1),noise(c*2+3),late)*20-10;
+  }
   gx+=clamp(k.tiltX,-1,1)*9;gy+=clamp(k.tiltY,-1,1)*8;
   // Greeting: any mood turns into a big smile on the night blue the map opens from.
   const float g=ease(k.greet/.22f);
@@ -193,7 +200,7 @@ inline Pose pose(float time,const Look& k){
     Eye& e=p.eye[i];
     float side=i?1:-1,size=scale*(1+side*uneven);
     e.a=v(&Style::a)*size*(2-breathe);e.b=v(&Style::b)*size*breathe;
-    e.x=120+side*(v(&Style::a)+4.5f)+shake;e.y=122+bob+lift*turnLift;
+    e.x=120+side*(v(&Style::a)+4.5f)+shake+headX*(1-g);e.y=122+bob+lift*turnLift;
     e.ix=e.x+gx-side*1.5f;e.iy=e.y+gy;
     e.iris=v(&Style::iris)*size;e.pupil=v(&Style::pupil)*size*pupil;
     float top=v(&Style::top)+topAdd,bot=v(&Style::bot),tc=v(&Style::topCurve),bc=v(&Style::botCurve),tilt=v(&Style::topTilt);
@@ -208,7 +215,7 @@ inline Pose pose(float time,const Look& k){
     e.brow=v(&Style::brow)*(1+side*uneven*.6f)+browAdd-cl*3;
     e.browTilt=v(&Style::browTilt)*(1-g)*side*-1;e.browCurve=lerp(v(&Style::browCurve),8,g);
   }
-  p.mood=mood;p.time=time;p.since=k.since;p.greet=k.greet;p.close=close;p.hint=k.hint;p.hintKind=k.hintKind;
+  p.mood=mood;p.time=time;p.since=k.since;p.greet=k.greet;p.close=close;p.hint=k.hint;p.hintKind=k.hintKind;p.place=k.place;p.count=k.count;
   return p;
 }
 // Pupils with a picture; u,v run over -1..1 across the pupil.
@@ -435,10 +442,10 @@ template<int N> void footer(Brush<N>& b,const Pose& p,bool dots){
   const float y=219;
   float h=1-ease((p.hint-1.5f)/.3f);
   if(h>0&&p.hintKind==0){
-    for(int i=0;i<moods;i++){
-      float a=(i-(moods-1)*.5f)*.09f,x=120+112*sinf(a),yy=112*cosf(a)+118;
+    for(int i=0;i<p.count;i++){
+      float a=(i-(p.count-1)*.5f)*.075f,x=120+112*sinf(a),yy=112*cosf(a)+118;
       if(yy>232)yy=232;
-      b.disc(x,yy-3,i==p.mood?4:2.2f,i==p.mood?0xf8f8f8:blend(p.lid,0xf8f8f8,60),h);
+      b.disc(x,yy-3,i==p.place?4:2.f,i==p.place?0xf8f8f8:blend(p.lid,0xf8f8f8,60),h);
     }
   }else if(h>0){
     b.line(104,y-4,136,y-4,11,0x080c18,h*.8f);

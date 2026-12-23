@@ -22,6 +22,7 @@ import {
 } from '../lib/compass';
 import { findArea } from '../data/areas';
 import { nextStopLine, storyFor } from '../data/narration';
+import { BESIDE_M, besideStop } from '../lib/arrival';
 import { bearing, destination, distance, formatDistance } from '../lib/geo';
 import { offlineLeg, offlineLegNear } from '../lib/offlineRoutes';
 import { NAV_CAMERA, nextManeuver, stepIndices, TURN_GLYPH } from '../lib/navigation';
@@ -46,8 +47,10 @@ export default function WalkScreen() {
 
   const [index, setIndex] = useState(0);
   const [pos, setPos] = useState<LatLng | null>(null);
-  // Telefonun pusulası (dururken de doğru); harita ve kart bu yön yukarı gelecek şekilde döner.
+  // Yürürken gidiş yönü, dururken telefonun pusulası; harita ve kart bu yön yukarı gelecek şekilde döner.
   const [heading, setHeading] = useState(0);
+  /** Yönün en son yürüyüşten alındığı an. */
+  const walkedAt = useRef(0);
   // Demo: konum ve yön gerçek sensörlerden değil, rota boyunca yürüyen sanal bir insandan gelir.
   const [demo, setDemo] = useState(false);
   const demoRef = useRef(false);
@@ -148,9 +151,16 @@ export default function WalkScreen() {
         return;
       }
       sub = await Location.watchPositionAsync(
-        { accuracy: Location.Accuracy.High, distanceInterval: 5 },
+        { accuracy: Location.Accuracy.BestForNavigation, distanceInterval: 1, timeInterval: 1000 },
         (l) => {
-          if (!demoRef.current) setPos({ lat: l.coords.latitude, lng: l.coords.longitude });
+          if (demoRef.current) return;
+          setPos({ lat: l.coords.latitude, lng: l.coords.longitude });
+          // Yürürken yön gidilen yöndür: telefon cepte de olsa doğru. Dururken pusula söyler.
+          const { heading: course, speed } = l.coords;
+          if (course !== null && course >= 0 && speed !== null && speed >= WALKING_MPS) {
+            walkedAt.current = Date.now();
+            setHeading(course);
+          }
         },
       );
     })();
@@ -163,7 +173,7 @@ export default function WalkScreen() {
     let live = true;
     let last = -1000;
     Location.watchHeadingAsync((h) => {
-      if (demoRef.current) return;
+      if (demoRef.current || Date.now() - walkedAt.current < COURSE_HOLD_MS) return;
       const deg = h.trueHeading >= 0 ? h.trueHeading : h.magHeading;
       const diff = Math.abs(((deg - last + 540) % 360) - 180);
       if (diff >= 3) {
@@ -416,10 +426,20 @@ export default function WalkScreen() {
     if (compassState === 'on' && pos && compass.connected) compass.sendPose(toMap(pos)).catch(() => undefined);
   }, [compassState, pos]);
 
-  // Hikâye tetikleme (geofence)
+  // Hikâye: durağa yaklaşırken değil, yanına gelince (lib/arrival).
+  const [beside, setBeside] = useState<string | null>(null);
+  const closest = useRef<{ id: string; d: number }>({ id: '', d: Infinity });
   useEffect(() => {
-    if (!target || dist === null || paused) return;
-    if (dist <= STORY_RADIUS_M && !toldStory.current.has(target.id)) {
+    if (!target || !pos) return;
+    const d = distance(pos, target);
+    const before = closest.current.id === target.id ? closest.current.d : Infinity;
+    closest.current = { id: target.id, d: Math.min(before, d) };
+    if (besideStop(pos, target, legRoute?.line ?? null, closest.current.d)) setBeside(target.id);
+  }, [pos, target, legRoute]);
+  const arrived = !!target && beside === target.id;
+  useEffect(() => {
+    if (!target || paused) return;
+    if (arrived && !toldStory.current.has(target.id)) {
       toldStory.current.add(target.id);
       if (compass.connected) compass.vibrate(Haptic.Arrived).catch(() => undefined);
       // Mevsimlik, samimi anlatım; yapının sağda mı solda mı kaldığı yürüme yönüne göre.
@@ -439,7 +459,7 @@ export default function WalkScreen() {
         logCompass('info', `varış: ${target.name[lang]}, anlatım başladı (${kind === 'audio' ? 'kayıtlı ses' : 'cihaz sesi'})`),
       );
     }
-  }, [dist, target, lang, paused, profile.lang, stops, index, storyEnded]);
+  }, [arrived, target, lang, paused, profile.lang, stops, index, storyEnded]);
 
   // Sıradaki durağa geçince kısa duyuru: "Sıradaki durağımız …" (ilk durakta değil).
   const announced = useRef(0);
@@ -449,7 +469,7 @@ export default function WalkScreen() {
     const here = latest.current.pos;
     const d = here ? distance(here, target) : null;
     // Zaten durağın yanındaysan hikâye hemen başlayacak; duyuru onu kesmesin.
-    if (d !== null && d <= STORY_RADIUS_M) return;
+    if (d !== null && d <= BESIDE_M) return;
     // Süre plandaki yürüme süresi (rota ekranında görünenle aynı).
     const text = nextStopLine(target, lang, { last: index === stops.length - 1, walkMin: stops[index]?.walkMin });
     narrate({ audio: stops[index]?.announce, text, language: contentSpeech(profile.lang) }).then(() =>
@@ -484,8 +504,6 @@ export default function WalkScreen() {
       </Screen>
     );
   }
-
-  const arrived = dist !== null && dist <= STORY_RADIUS_M;
 
   return (
     <Screen>
@@ -531,14 +549,14 @@ export default function WalkScreen() {
       <MapView
         ref={mapRef}
         style={styles.map}
-        showsUserLocation={!demo}
         pitchEnabled
         initialRegion={{ latitude: target.lat, longitude: target.lng, latitudeDelta: 0.01, longitudeDelta: 0.01 }}
       >
         <Polyline coordinates={route} strokeColor={ROUTE_COLOR} strokeWidth={4} />
-        {demo && pos && (
+        {/* Karta giden konumun aynısı: Apple'ın kendi mavi noktası değil, iki ekran aynı yeri göstersin. */}
+        {pos && (
           <Marker coordinate={{ latitude: pos.lat, longitude: pos.lng }} anchor={{ x: 0.5, y: 0.5 }} flat>
-            <View style={styles.demoDot} />
+            <View style={demo ? styles.demoDot : styles.hereDot} />
           </Marker>
         )}
         {stops.slice(index).map((s, i) => (
@@ -608,8 +626,10 @@ const DEMO_SPEED = 2.5;
 const DEMO_START_M = 300;
 /** Demoda elle "Geç"e basınca yürüyüş sıradaki durağın bu kadar yakınından başlar (metre). */
 const DEMO_SKIP_M = 60;
-/** Her durakta anlatım bu mesafeye girince başlar (durak verisindeki storyRadius yerine, tek sabit). */
-const STORY_RADIUS_M = 50;
+/** Bu hızdan sonra (m/sn) yön, GPS'in gidiş yönüdür. */
+const WALKING_MPS = 0.7;
+/** Durunca yön bu kadar süre sonra yeniden pusulaya geçer (ms). */
+const COURSE_HOLD_MS = 3000;
 
 /**
  * Rotanın geride kalan kısmını at: konuma en yakın köşeden sonrasını al, başa konumu koy.
@@ -652,6 +672,14 @@ const styles = StyleSheet.create({
   big: { fontSize: 24, fontWeight: '700', color: colors.ink },
   dist: { fontSize: 36, fontWeight: '800', color: colors.accent },
   ok: { color: colors.ok, fontWeight: '600' },
+  hereDot: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: ROUTE_COLOR,
+    borderWidth: 3,
+    borderColor: '#fff',
+  },
   demoDot: {
     width: 18,
     height: 18,

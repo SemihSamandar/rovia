@@ -6,7 +6,7 @@ aynı ikili protokolle (rovia/docs/ble-protocol.md v0.5) taklit eder:
   - ROVIA-xxxx adlı kartı bulur, Theme ve isteğe bağlı View (0x0D) yollar.
   - Her durak için: o anki konumdan durağa giden yürüme rotasını (RouteBegin/RouteData),
     saniyede bir konumu (Pose), dönüşe kalan yolu (Guide) yollar.
-  - Durağa 25 m kala Haptic(3) "varış" gönderir ve data/anlatim.json'daki mevsimlik
+  - Durağın yanında (12 m) Haptic(3) "varış" gönderir ve data/anlatim.json'daki mevsimlik
     anlatımı macOS 'say' (Yelda, tr_TR) ile okur; anlatım bitince sıradaki durağa yürür.
   - Kartın düğme bildirimlerini (1 onay, 2 geç, 3 duraklat) gösterir: 2 = durağı geç.
 Pilot rota data/route.json; yürüyüş bu rotanın üzerinde ilerler.
@@ -157,7 +157,7 @@ class Sim:
                 if target > s + 1:
                     await self.send_route(s, target)
                     last_guide = None
-                    while s < target - 25 and c.is_connected and not self.skip.is_set():
+                    while s < target - 12 and c.is_connected and not self.skip.is_set():
                         s = min(target, s + self.a.hiz)
                         x, z = to_map(*self.at(s))
                         await self.w(struct.pack("<BBhh", 0x0B, 1, q(x), q(z)), None)

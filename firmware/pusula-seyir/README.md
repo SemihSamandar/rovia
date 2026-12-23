@@ -43,19 +43,22 @@ pio run -d firmware/pusula-seyir -e lcd128 -t upload
 
 ## Telefonsuz kullanım
 
-**Bağlı telefon yoksa** kart harita göstermez. Yerine 13 bekleme ekranından biri görünür:
-- Duygular (`src/eyes.h`): mutlu, meraklı, uykulu, âşık, heyecanlı.
+**Açılışta** 5,6 saniyelik film oynar (`src/birth.h`): damla büyür, ikiye bölünür, gözler hızla değişir ve yavaşlayarak beklemeye karışır.
+BOOT'a basmak ya da telefonun bağlanması filmi geçer. Önizleme: `tools/dogus.cpp`; kartta yeniden oynatmak için USB'den `k`.
+
+**Bağlı telefon yoksa** kart harita göstermez. Yerine 20 bekleme ekranı kendiliğinden akar: 8 düz, canlı yüz (`src/reel.h`: nazar, kedi, lale, kalp, simit, oval, yıldız, yarım kapak; arkada İstanbul silueti) ve şu 12 ekran:
+- Duygular (`src/eyes.h`): mutlu, meraklı, âşık, heyecanlı. Uykulu yüz akışta yoktur, kart uyuyunca görünür.
 - Gezgin gözler (`src/eyes.h`): kâşif, fotoğrafçı, uçuş, İstanbul hayranı, vapur keyfi, çay molası.
 - Sahneler (`src/scenes.h`): Boğaz'da gün batımı, uçak penceresi.
 
 Kullanımı:
 - BOOT'a kısa basış sıradaki ekrana geçer.
-- BOOT'a uzun basış (0,75 sn) ekranların kendiliğinden değişmesini açar ya da kapatır (gözler 8, sahneler 20 saniye kalır).
-- Kart 1 dakika kıpırdamazsa gözler uyur, eline alınca uyanır. Sahneler uyumaz.
-- Son seçim kart kapanınca da hatırlanır.
+- BOOT'a uzun basış (0,75 sn) akışı o ekranda durdurur ya da sürdürür (yüzler 8–9, sahneler 13 saniye kalır).
+- Kart 5 dakika kıpırdamazsa gözler uyur, eline alınca uyanır. Sahneler uyumaz.
+- Akış durdurulduysa seçilen ekran kart kapanınca da hatırlanır.
 - Telefon bağlanınca gözler selam verir ve harita açılır; bağlantı kopunca gözler geri gelir.
 
-Seri porttan test tuşları: `e` sıradaki ekran, `a` otomatik değişim, `u` hemen uyu, `w` uyan, `h` telefonsuz demo harita (yalnızca geliştirme için; pilot rotayı Ayasofya'dan Galata Kulesi'ne yürür), `f` gözlere dönüş.
+Seri porttan test tuşları: `e` sıradaki ekran, `a` akışı durdur/sürdür, `u` hemen uyu, `w` uyan, `h` telefonsuz demo harita (yalnızca geliştirme için; pilot rotayı Ayasofya'dan Galata Kulesi'ne yürür), `f` gözlere dönüş.
 
 **Mac'ten Bluetooth ile uygulamayı taklit etmek için:**
 
