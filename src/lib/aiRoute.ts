@@ -8,7 +8,7 @@ import { canFallBack, curatedWithin, discoverPlaces, nearCurated, reachFor } fro
 import { distance } from './geo';
 import { prepareAnnouncements, prepareDiscoveredNarration, prepareNarration, pruneNarration } from './narrationAudio';
 import { savePlan } from './offlineRoutes';
-import { planner, scheduleDay } from './planner';
+import { placeFood, planner, scheduleDay } from './planner';
 import type { DayPlan, Poi, Profile } from './types';
 
 /**
@@ -33,7 +33,7 @@ export async function planTrip(profile: Profile, label?: string): Promise<{ plan
         return null;
       });
   if (pois) {
-    const plan = await planner.plan(profile, pois, start);
+    const plan = placeFood(await planner.plan(profile, pois, start), profile.interests, pois, start);
     let voiced = plan;
     try {
       voiced = await prepareDiscoveredNarration(plan, profile);
@@ -43,7 +43,9 @@ export async function planTrip(profile: Profile, label?: string): Promise<{ plan
     return { plan: await withAnnouncements(voiced, profile), source: 'ai' };
   }
 
-  const { plan, source } = await planStops(profile);
+  const stops = await planStops(profile);
+  const plan = placeFood(stops.plan, profile.interests, POIS, start);
+  const { source } = stops;
   let voiced = plan;
   try {
     voiced = await prepareNarration(plan, profile);
@@ -60,11 +62,12 @@ export async function planTrip(profile: Profile, label?: string): Promise<{ plan
 export async function planReady(profile: Profile, routeIds: string[]): Promise<DayPlan[]> {
   const lang = contentLang(profile.lang);
   const byId = new Map(POIS.map((p) => [p.id, p]));
-  const plan = assignDays(routeIds, profile.arrival).map((r, i): DayPlan => {
+  const ready = assignDays(routeIds, profile.arrival).map((r, i): DayPlan => {
     const pois = r.stops.map((id) => byId.get(id)).filter((p): p is Poi => !!p);
     const start = { lat: pois[0].lat, lng: pois[0].lng };
     return { day: i + 1, approved: false, title: r.name[lang], summary: r.about[lang], start, stops: scheduleDay(pois, start) };
   });
+  const plan = placeFood(ready, profile.interests, POIS, ready[0]?.start ?? findArea(profile.stayArea));
   let voiced = plan;
   try {
     voiced = await prepareNarration(plan, profile);
