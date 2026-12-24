@@ -38,7 +38,7 @@ export default function OnboardingScreen() {
               {c.photos.map((p) => (
                 <Image
                   key={p.key}
-                  source={{ uri: p.uri }}
+                  source={p.source}
                   style={[styles.photo, { height: colWidth * 1.3 }]}
                   accessibilityLabel={p.label}
                 />

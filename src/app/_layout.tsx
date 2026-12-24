@@ -30,10 +30,11 @@ function RootStack() {
   const { ready, langConfirmedFor } = useApp();
   const { ready: authReady, session } = useAuth();
   const uid = session?.uid ?? null;
-  const langSynced = useLangSync(authReady ? uid : null, ready && authReady);
+  // Hesaptaki dili arka planda getirir; ekranları bekletmez.
+  useLangSync(authReady ? uid : null, ready && authReady);
   // Başlık yazı tipi; yüklenemezse sistem yazı tipiyle devam edilir.
   const [fontsLoaded, fontError] = useFonts({ Anton_400Regular });
-  if (!ready || !authReady || !langSynced || (!fontsLoaded && !fontError)) return null;
+  if (!ready || !authReady || (!fontsLoaded && !fontError)) return null;
   // Her girişten sonra önce dil listesi; onaylanınca seyahat adımları.
   const langConfirmed = !!uid && langConfirmedFor === uid;
 
