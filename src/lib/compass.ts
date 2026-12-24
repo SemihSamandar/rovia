@@ -303,12 +303,33 @@ class CompassClient {
     return this.device !== null;
   }
 
+  /**
+   * Yeni oluşturulan BleManager iOS'ta bir an "Unknown" durumunda kalır; o sırada başlatılan
+   * tarama hata verir ve ilk "bağlan" basışı boşa gider. Bluetooth açılana kadar bekler.
+   */
+  private waitPoweredOn(timeoutMs: number): Promise<void> {
+    return new Promise((resolve, reject) => {
+      let sub: Subscription | null = null;
+      const timer = setTimeout(() => {
+        sub?.remove();
+        reject(new Error('bluetooth-off'));
+      }, timeoutMs);
+      sub = this.ble.onStateChange((state) => {
+        if (state !== 'PoweredOn') return;
+        clearTimeout(timer);
+        sub?.remove();
+        resolve();
+      }, true);
+    });
+  }
+
   async connect(
     onButton: (e: ButtonEvent) => void,
     onDisconnect?: () => void,
     timeoutMs = 10000,
   ): Promise<string> {
     if (!(await requestAndroidPermissions())) throw new Error('bluetooth-permission-denied');
+    await this.waitPoweredOn(timeoutMs);
 
     const found = await new Promise<Device>((resolve, reject) => {
       const timer = setTimeout(() => {
