@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ROVIA tanıtım sitesi</title>
-<meta name="claude:search" content="ROVIA mobil uygulamasının tanıtım sitesi: yapay zekâ destekli kültür ve keşif pusulası. Kaydırdıkça elinde pusulayla Tarihi Yarımada'da yürüyen bir gezginin hikâyesi: plan, yürüyüş, Ayasofya'da anlatım, esnaf sofrası.">
+<meta name="claude:search" content="ROVIA mobil uygulamasının tanıtım sitesi: yapay zekâ destekli kültür ve keşif pusulası. Kaydırdıkça elinde pusulayla Tarihi Yarımada'da yürüyen bir gezginin hikâyesi: ilgi alanları, günün rotası, pusuladaki 3B maket harita, Ayasofya'da anlatım, esnaf sofrası.">
 <link rel="icon" href="img/icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -70,7 +70,7 @@ nav .links a:hover{color:var(--acc)}
 .btn:focus-visible,nav a:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
 
 /* ---------- kaydırmalı hikâye ---------- */
-.story{position:relative;height:720vh;height:720svh}
+.story{position:relative;height:860vh;height:860svh}
 .stage{position:sticky;top:0;height:100vh;height:100svh;overflow:hidden;background:var(--s-sky2)}
 .stage>svg.world{position:absolute;inset:0;width:100%;height:100%;display:block}
 .sky1{stop-color:var(--s-sky1)}.sky2{stop-color:var(--s-sky2)}
@@ -79,13 +79,14 @@ nav .links a:hover{color:var(--acc)}
 .f-aya{fill:var(--s-aya)}.f-aya2{fill:var(--s-aya2)}.f-tree{fill:var(--s-tree)}.f-tree2{fill:var(--s-tree2)}
 .f-walk{fill:var(--s-walk)}.f-stone{fill:var(--s-stone)}.f-curb{fill:var(--s-curb)}.f-road{fill:var(--s-road)}.f-shadow{fill:var(--s-shadow)}
 .f-ink{fill:var(--deep)}
+.glyph{fill:none;stroke:var(--s-aya);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
 
 /* yüzen katmanlar */
 .ov{position:absolute;z-index:3;transition:opacity .45s ease,transform .45s ease;pointer-events:none}
 .ov.off{opacity:0;transform:translateY(14px)}
 .copy{left:max(5vw,16px);top:calc(72px + 6vh);max-width:min(560px,calc(100% - 32px))}
 .hero-copy .tag{font-family:Georgia,serif;font-style:italic;font-size:clamp(18px,1.8vw,22px);color:var(--acc);margin-bottom:12px}
-.hero-copy p{font-size:clamp(17px,1.6vw,20px);margin-top:16px;max-width:44ch}
+.hero-copy p{font-size:clamp(17px,1.6vw,20px);margin-top:16px;max-width:min(44ch,calc(45vw - 56px))}
 .cue{display:inline-flex;align-items:center;gap:10px;margin-top:26px;font-weight:600;font-size:15px;background:var(--deep);color:#F6EEE3;border-radius:999px;padding:12px 20px}
 .cue i{display:block;width:10px;height:10px;border-right:2px solid var(--brand);border-bottom:2px solid var(--brand);rotate:45deg;animation:cue 1.4s ease-in-out infinite}
 @keyframes cue{50%{translate:0 4px}}
@@ -102,24 +103,53 @@ nav .links a:hover{color:var(--acc)}
 @keyframes eq{0%,100%{height:4px}50%{height:14px}}
 
 .side{right:max(5vw,16px);top:calc(72px + 6vh)}
-.hud{width:220px;text-align:center}
-.hud svg{width:100%;height:auto;filter:drop-shadow(0 20px 24px rgba(42,20,24,.4))}
-.hud .lbl{margin-top:6px;font-size:13px;font-weight:600;color:var(--muted)}
-.hud.buzz svg{animation:buzz .12s linear infinite}
-@keyframes buzz{0%{translate:-2px 0}50%{translate:2px 1px}100%{translate:-1px -1px}}
+.hud{width:280px;text-align:center}
+.dev{position:relative;filter:drop-shadow(0 20px 24px rgba(42,20,24,.4))}
+.dev svg{display:block;width:100%;height:auto}
+/* pusulanın ekranı: kartın kendi çizdiği 132 kare (10 sütun, 14 satır); gece karanlık harita */
+.lcd{position:absolute;left:7%;top:15.65%;width:86%;aspect-ratio:1;border-radius:50%;background:#14090B url(img/pusula-gunduz.webp) 0 0/1000% 1400% no-repeat}
+@media(prefers-color-scheme:dark){.lcd{background-image:url(img/pusula-gece.webp)}}
+:root[data-theme=light] .lcd{background-image:url(img/pusula-gunduz.webp)}
+:root[data-theme=dark] .lcd{background-image:url(img/pusula-gece.webp)}
+.hud .lbl{display:inline-block;margin-top:10px;font-size:13px;font-weight:600;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px 12px}
+.osm{display:table;margin:6px auto 0;font-size:11px;color:var(--ink);background:var(--card);border-radius:999px;padding:1px 9px;white-space:nowrap;pointer-events:auto}
+.hud.off .osm{pointer-events:none}
 
-.phone{width:240px;aspect-ratio:9/18;background:#14090B;border-radius:36px;padding:9px;box-shadow:0 30px 60px -20px rgba(42,20,24,.55),inset 0 0 0 2px #4a2e33}
-.screen{background:#F6EEE3;color:#2A1418;border-radius:28px;height:100%;overflow:hidden;padding:32px 12px 12px;display:flex;flex-direction:column;gap:7px;font-size:13px;position:relative}
-.screen:before{content:"";position:absolute;top:9px;left:50%;translate:-50% 0;width:70px;height:19px;border-radius:12px;background:#14090B}
-.screen .day{font-family:Anton,Impact,sans-serif;font-size:20px;line-height:1.05}
-.screen .sum{color:#6E5B57;font-size:12px;line-height:1.35}
-.stop{display:grid;grid-template-columns:38px minmax(0,1fr);gap:8px;align-items:center;background:#fff;border:1px solid #E5D8C7;border-radius:13px;padding:6px}
-.stop img{width:38px;height:38px;border-radius:9px;object-fit:cover}
-.stop b{display:block;font-size:13px;line-height:1.2}
-.stop span{color:#6E5B57;font-size:12px}
-.stop.s{background:#F7E5B8;border-color:#F2C046}
-.walk{color:#8B5A00;font-size:12px;padding-left:12px;border-left:2px dotted #C9A27A;margin-left:18px;line-height:1.2}
-.screen .ok{margin-top:auto;background:#F2C046;border-radius:999px;text-align:center;font-weight:600;padding:10px}
+.phone{width:min(270px,calc((100svh - 210px)/2));aspect-ratio:1/2;background:#14090B;border-radius:38px;padding:9px;box-shadow:0 30px 60px -20px rgba(42,20,24,.55),inset 0 0 0 2px #4a2e33}
+.screen{background:#F6EEE3;color:#2A1418;border-radius:30px;height:100%;overflow:hidden;font-size:13px;line-height:1.3;position:relative}
+.screen:before{content:"";position:absolute;z-index:3;top:9px;left:50%;translate:-50% 0;width:74px;height:19px;border-radius:12px;background:#14090B}
+.scr{position:absolute;inset:0;display:flex;flex-direction:column;background:#F6EEE3;transition:opacity .35s ease,transform .35s ease}
+.scr.off{opacity:0;transform:translateX(24px)}
+.kick{font-size:11px;font-weight:600;color:#6E5B57;letter-spacing:.03em}
+.scr .ttl{font-family:Anton,Impact,sans-serif;font-size:25px;line-height:1.25;color:#F2C046;white-space:nowrap}
+.pick{flex:1;min-height:0;overflow:hidden;padding:40px 14px 0}
+.pick .hint{color:#6E5B57;font-size:12px;margin:2px 0 12px}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.tile{position:relative;aspect-ratio:1/.98;border:1.5px solid #E5D8C7;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;font-size:12px;transition:background .25s,border-color .25s}
+.tile svg{width:56%;height:auto;fill:none;stroke:#2A1418;stroke-width:4.5;stroke-linejoin:round;stroke-linecap:round}
+.tile .a{fill:#F2C046}.tile .b{fill:#F6EEE3}
+.tile.on{background:#F7E5B8;border-color:#F2C046}.tile.on .b{fill:#F7E5B8}
+.tile.on:after{content:"✓";position:absolute;top:6px;right:6px;width:17px;height:17px;border-radius:50%;background:#F2C046;font-size:10px;font-weight:700;line-height:17px}
+.steps{display:flex;gap:3px}.steps i{flex:1;height:3px;background:#E5D8C7}.steps i.on{background:#2A1418}
+.acts{display:flex;justify-content:space-between;align-items:center;padding:9px 16px 14px;font-weight:600;font-size:12px}
+.acts u{text-underline-offset:2px}.acts b{background:#F2C046;border-radius:7px;padding:8px 20px}
+.roll{flex:1;min-height:0;overflow:hidden;position:relative}
+.roll .map{width:100%;height:160px;object-fit:cover}
+.roll .cr{position:absolute;right:6px;top:122px;font-size:8px;color:#6E5B57}
+.sheet{position:relative;margin-top:-22px;background:#F6EEE3;border-radius:16px 16px 0 0;padding:13px 14px}
+.tabs{display:flex;gap:6px;margin:7px 0 8px;font-size:11px;font-weight:600}
+.tabs span{border:1px solid #E5D8C7;background:#fff;color:#6E5B57;border-radius:999px;padding:4px 12px}
+.tabs span.on{background:#F2C046;border-color:#F2C046;color:#2A1418}
+.stats{font-size:11px;font-weight:600;color:#6E5B57;margin:1px 0 10px}
+.stp{display:grid;grid-template-columns:44px 24px minmax(0,1fr);gap:6px;align-items:start}
+.stp time{font-family:Anton,Impact,sans-serif;font-size:18px;line-height:22px}
+.stp i{width:22px;height:22px;border-radius:50%;background:#F2C046;border:2px solid #fff;font-style:normal;font-weight:700;font-size:11px;line-height:18px;text-align:center;position:relative;z-index:1}
+.stp b{display:block;font-size:13px;line-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stp span{display:block;color:#6E5B57;font-size:11px;margin-top:-3px}
+.road{display:grid;grid-template-columns:44px 24px 1fr;gap:6px;align-items:center;margin:-16px 0 -3px;color:#155FC4;font-size:11px;font-weight:600}
+.road svg{grid-column:2;width:24px;height:52px}
+.go{margin:9px 14px 14px;background:#F2C046;border-radius:999px;text-align:center;font-weight:600;padding:10px;position:relative}
+.go:after{content:"→";position:absolute;right:6px;top:50%;translate:0 -50%;width:26px;height:26px;line-height:25px;border-radius:50%;background:rgba(42,20,24,.14)}
 
 .bubbles{display:flex;flex-direction:column;gap:10px;width:min(360px,calc(100vw - 32px))}
 .bub{background:#F6EEE3;color:#2A1418;border-radius:20px 20px 20px 6px;padding:12px 16px;max-width:90%;box-shadow:0 10px 24px -14px rgba(42,20,24,.6);font-size:15px;line-height:1.4;transition:opacity .35s,transform .35s}
@@ -143,7 +173,7 @@ nav .links a:hover{color:var(--acc)}
 @keyframes wave{0%{opacity:0}30%{opacity:.85}100%{opacity:0}}
 #devGlow{opacity:.0;transition:opacity .3s}
 .walking #devGlow{opacity:.35}
-.buzzing #handDev{animation:buzz .12s linear infinite}
+.lcd-bg{fill:light-dark(#FBF0D9,#1B2145)}.lcd-way{stroke:light-dark(#3F3DF0,#F2C046)}
 
 @media(max-width:760px){
   .copy{top:calc(64px + 2vh)}
@@ -152,20 +182,22 @@ nav .links a:hover{color:var(--acc)}
   .hero-copy p{font-size:15px;margin-top:10px}
   .cue{margin-top:14px;padding:10px 16px;font-size:14px}
   .track{margin-inline:14px}
-  .cap{padding:16px 18px;border-radius:20px}
+  .cap{padding:16px 18px;border-radius:20px;max-width:calc(100% - 2*max(5vw,16px))}
+  .wide,.mini span:nth-child(n+4){display:none}
   .cap h2{font-size:30px;margin-bottom:6px}
   .cap p{font-size:15px}
   .sub{font-size:15px;min-height:0}
   .side.phone-wrap{display:none}
-  .side.hud{top:auto;bottom:86px;right:12px;width:116px}
-  .hud .lbl{font-size:12px}
+  .side.hud{top:auto;bottom:84px;right:10px;width:148px}
+  .hud .lbl{font-size:12px;margin-top:6px;padding:3px 9px}
+  .osm{font-size:10px;margin-top:4px;padding:1px 7px}
   .side.bub-wrap{top:calc(64px + 2vh + 112px);right:auto;left:16px}
-  [data-cap="4"] p{display:none}
+  [data-cap="5"] p{display:none}
   .bub.old{display:none}
   .bub{font-size:14px;padding:9px 13px}
   .route{bottom:14px;padding:8px 18px}
 }
-@media(max-height:640px) and (min-width:761px){.phone{width:200px}.hud{width:170px}}
+@media(max-height:640px) and (min-width:761px){.hud{width:210px}}
 
 /* ---------- alt bölümler ---------- */
 .trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(16px,3vw,40px);margin-top:40px}
@@ -216,7 +248,7 @@ footer .logo img{width:44px;height:44px;border-radius:12px}
 .rv.in{opacity:1;transform:none}
 @media(prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
-  .cue i,.eq b,.listening #waves path,.buzzing #handDev,.hud.buzz svg{animation:none}
+  .cue i,.eq b,.listening #waves path{animation:none}
   .listening #waves path{opacity:.7}
   .rv{opacity:1;transform:none;transition:none}
 }
@@ -312,6 +344,13 @@ footer .logo img{width:44px;height:44px;border-radius:12px}
     <!-- Sultanahmet Parkı -->
     <g id="park"></g>
 
+    <!-- Dikilitaş -->
+    <g>
+      <rect x="2358" y="626" width="74" height="14" class="f-curb"/><rect x="2366" y="606" width="58" height="20" class="f-stone"/><rect x="2374" y="594" width="42" height="12" class="f-curb"/>
+      <path d="M2379 594 L2384 392 L2395 370 L2406 392 L2411 594Z" class="f-aya2"/><path d="M2384 392 L2395 370 L2406 392Z" class="f-aya"/>
+      <path d="M2395 410v14M2390 434h10M2391 446l4 8l4 -8M2395 470v16M2389 498h12M2390 510q5 8 10 0M2395 532v14M2389 558h12M2390 570l5 10l5 -10" class="glyph"/>
+    </g>
+
     <!-- Esnaf lokantası -->
     <g>
       <rect x="2860" y="400" width="360" height="240" class="f-bld2"/>
@@ -396,8 +435,9 @@ footer .logo img{width:44px;height:44px;border-radius:12px}
       <g transform="translate(54 14)">
         <circle id="devGlow" r="26" fill="#F2C046"/>
         <g id="handDev">
-          <circle r="15" fill="#14090B" stroke="#4a2e33" stroke-width="3"/>
-          <g id="handArrow"><path d="M0 -10 L6 5 L0 2 L-6 5Z" fill="#F2C046"/></g>
+          <circle r="15" class="lcd-bg" stroke="#14090B" stroke-width="3.5"/>
+          <path d="M0 3V-5L4 -12" class="lcd-way" stroke-width="3.5" fill="none" stroke-linejoin="round"/>
+          <circle cy="4" r="5" fill="#3F3DF0" stroke="#fff" stroke-width="1.5"/>
         </g>
       </g>
       <circle cx="46" cy="25" r="7.5" fill="#C98E6B"/>
@@ -409,78 +449,109 @@ footer .logo img{width:44px;height:44px;border-radius:12px}
 <div class="ov copy hero-copy" id="ovHero">
   <div class="tag">Yapay zekâ destekli kültür ve keşif pusulası</div>
   <h1>Başını kaldır.<br>Şehri keşfet.</h1>
-  <p>ROVIA gününüzü planlar, sizi avucunuzdaki küçük bir pusulayla sokak sokak götürür ve bir yapıya yaklaştığınızda hikâyesini kulağınıza anlatır.</p>
+  <p>ROVIA gününüzü planlar, sizi avucunuzdaki küçük bir pusulayla sokak sokak götürür ve durağa vardığınızda hikâyesini kulağınıza anlatır.</p>
   <div class="cue">Kaydırın, yürüyüşe çıkalım <i></i></div>
 </div>
 
 <div class="ov copy cap off" data-cap="0">
   <div class="n">01 · PLANLA</div>
-  <h2>Sabah, otelin önünde</h2>
-  <p>ROVIA ilgi alanlarınıza ve kaldığınız semte göre günü kurdu. Siz yalnızca onayladınız.</p>
-  <div class="mini"><span>09:00 Ayasofya</span><span>12:00 Esnaf lokantası</span><span>13:20 Kapalıçarşı</span></div>
+  <h2>Size göre bir gün</h2>
+  <p>Tarihlerinizi, ilgi alanlarınızı ve kaldığınız yeri seçin. Beş güne kadar, her gün için ayrı bir rotayı yapay zekâ çizer.</p>
+  <div class="mini"><span>Tarih &amp; mimari</span><span>Yemek &amp; kahve</span><span>Çarşı</span></div>
 </div>
 <div class="ov copy cap off" data-cap="1">
-  <div class="n">02 · YÜRÜ</div>
-  <h2>Telefon cepte, göz şehirde</h2>
-  <p>Avucunuzdaki pusula yönü ve kalan yolu gösterir. Dönmeniz gerekince titrer; haritaya bakmanıza gerek kalmaz.</p>
+  <div class="n">01 · PLANLA</div>
+  <h2>Günün rotası hazır</h2>
+  <p>Kaldığınız yerden başlayan beş duraklı bir gün: saatler, yürüme süreleri ve sokak sokak yol.<span class="wide"> Beğendiyseniz tek dokunuşla yürümeye başlayın.</span></p>
+  <div class="mini"><span>09:06 Ayasofya</span><span>10:15 Dikilitaş</span><span>11:00 Yemek</span><span>11:56 Kapalıçarşı</span><span>13:01 Sahaflar</span></div>
 </div>
 <div class="ov copy cap off" data-cap="2">
-  <div class="n">03 · DİNLE</div>
-  <h2>Ayasofya'ya geldiniz</h2>
-  <p>Hikâye kulaklıkta kendiliğinden başlar. Dokunmak yok, aramak yok.</p>
-  <div class="sub"><span class="eq"><b></b><b></b><b></b><b></b></span><span id="subText"></span></div>
+  <div class="n">02 · YÜRÜ</div>
+  <h2>Telefon cepte, göz şehirde</h2>
+  <p>Pusula İstanbul'un 3B maketini çizer. Sıradaki dönüş üstte, durak ve kalan yol altta. Dönüşe 20 metre kala ekranın kenarı o yönde ışır.</p>
 </div>
 <div class="ov copy cap off" data-cap="3">
-  <div class="n">02 · YÜRÜ</div>
-  <h2>Sıradaki durak: öğle</h2>
-  <p>Pusula sizi parkın içinden, mahallenin küçük bir esnaf lokantasına götürür.</p>
+  <div class="n">03 · DİNLE</div>
+  <h2>Ayasofya'ya geldiniz</h2>
+  <p>Hikâye kulaklıkta kendiliğinden başlar, pusula yapıyı yakından gösterir. Anlatım mevsime ve geldiğiniz yöne göre değişir.</p>
+  <div class="sub"><span class="eq"><b></b><b></b><b></b><b></b></span><span id="subText"></span></div>
 </div>
 <div class="ov copy cap off" data-cap="4">
+  <div class="n">02 · YÜRÜ</div>
+  <h2>Sıradaki durak: öğle</h2>
+  <p>Yemeği seçtiyseniz günün üçüncü durağı hep bir sofradır. Yol telefonunuza kaydedilir; internet çekmese de pusula sizi götürür.</p>
+</div>
+<div class="ov copy cap off" data-cap="5">
   <div class="n">04 · SOFRAYA OTUR</div>
   <h2>Esnafla aynı masada</h2>
-  <p>Pusulayı masaya koyun. Esnaf Türkçe konuşur, ROVIA sizin dilinize çevirip sesli okur.</p>
+  <p>Duyduğunuzu yazın ya da hazır ifadelerden birine dokunun. ROVIA çevirip sesli okur, masadaki herkes duyar.</p>
 </div>
 
 <div class="ov side phone-wrap off" id="ovPhone">
-  <div class="phone" aria-label="ROVIA uygulamasında örnek bir gün planı">
-    <div class="screen">
-      <div class="day">1. gün · Bizans'tan çarşıya</div>
-      <div class="sum">Sabah kubbeler, öğlen esnaf sofrası, öğleden sonra çarşı.</div>
-      <div class="stop"><img src="img/history.webp" alt=""><div><b>Ayasofya</b><span>09:00 · 60 dk</span></div></div>
-      <div class="walk">8 dk yürüyüş</div>
-      <div class="stop s"><img src="img/food.webp" alt=""><div><b>Esnaf lokantası</b><span>12:00 · öğle</span></div></div>
-      <div class="walk">9 dk yürüyüş</div>
-      <div class="stop"><img src="img/market.webp" alt=""><div><b>Kapalıçarşı</b><span>13:20 · 75 dk</span></div></div>
-      <div class="ok">Günü onayla ✓</div>
+  <div class="phone" role="img" aria-label="ROVIA uygulaması: ilgi alanları seçimi ve beş duraklı örnek gün rotası">
+    <div class="screen" aria-hidden="true">
+      <div class="scr" id="scrPick">
+        <div class="pick">
+          <div class="kick">Adım 2 / 3</div>
+          <div class="ttl">NELER İLGİNİZİ ÇEKER?</div>
+          <div class="hint">Bir ya da birkaç alan seçin; rotanızı buna göre dizeceğiz.</div>
+          <div class="tiles">
+          <div class="tile" data-pick=".062"><svg viewBox="0 0 100 100" aria-hidden="true"><rect x="24" y="80" width="52" height="9" rx="2"/><rect x="30" y="73" width="40" height="7"/><path d="M34 73V34H66V73Z"/><path d="M42 38v31M50 38v31M58 38v31"/><rect x="27" y="27" width="46" height="7"/><path class="a" d="M30 27L34 18L45 22L52 13L61 20L70 16L71 27Z"/></svg><b>Tarih &amp; mimari</b></div>
+          <div class="tile" data-pick=""><svg viewBox="0 0 100 100" aria-hidden="true"><path class="a" d="M14 36L50 15L86 36Z"/><rect x="16" y="36" width="68" height="6"/><path d="M26 42v34M42 42v34M58 42v34M74 42v34"/><rect x="12" y="76" width="76" height="6"/><rect x="8" y="82" width="84" height="6"/></svg><b>Müze &amp; sanat</b></div>
+          <div class="tile" data-pick=".078"><svg viewBox="0 0 100 100" aria-hidden="true"><ellipse cx="50" cy="70" rx="40" ry="14"/><ellipse class="a" cx="50" cy="56" rx="31" ry="19"/><ellipse class="b" cx="50" cy="54" rx="12" ry="6"/><path d="M26 50q7-7 15-9M60 42q9 2 15 9M31 66q9 4 17 3M60 68q8-2 12-7"/></svg><b>Yemek &amp; kahve</b></div>
+          <div class="tile" data-pick=".094"><svg viewBox="0 0 100 100" aria-hidden="true"><rect x="18" y="40" width="64" height="47"/><path d="M12 22H88V40H12Z"/><path d="M25 22V40M38 22V40M50 22V40M62 22V40M75 22V40"/><rect class="a" x="25" y="52" width="24" height="22" rx="2"/><rect x="56" y="52" width="18" height="35" rx="2"/></svg><b>Çarşı</b></div>
+          <div class="tile" data-pick=""><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M68 20q5-5 10 0q5-5 10 0"/><rect x="45" y="34" width="11" height="16"/><rect x="26" y="50" width="48" height="12"/><path class="a" d="M14 62H86L78 76H22Z"/><path d="M33 56h5M47 56h5M61 56h5"/><path d="M4 86q8-6 16 0t16 0t16 0t16 0t16 0t16 0"/></svg><b>Boğaz &amp; manzara</b></div>
+          <div class="tile" data-pick=""><svg viewBox="0 0 100 100" aria-hidden="true"><path class="a" d="M64 12A25 25 0 1 0 88 46A19 19 0 1 1 64 12Z"/><path d="M27 64V36L47 30V58"/><ellipse cx="21.5" cy="64" rx="6.5" ry="5"/><ellipse cx="41.5" cy="58" rx="6.5" ry="5"/><path d="M4 92V80H16V72H27V82H39V70L45 63L51 70V84H62V74H74V80H96V92"/></svg><b>Eğlence &amp; gece</b></div>
+          </div>
+        </div>
+        <div class="steps"><i class="on"></i><i class="on"></i><i></i></div>
+        <div class="acts"><u>Geri</u><b>İleri</b></div>
+      </div>
+      <div class="scr off" id="scrPlan">
+        <div class="roll"><div id="planRoll">
+          <img class="map" src="img/rota.svg" alt=""><div class="cr">© OpenStreetMap</div>
+          <div class="sheet">
+            <div class="kick">Önerilen rota</div>
+            <div class="tabs"><span class="on">Gün 1</span><span>Gün 2</span></div>
+            <div class="ttl">BİZANS'TAN ÇARŞIYA</div>
+            <div class="stats">5 durak · 35 dk yürüme · 09:06–13:21</div>
+            <div class="stp"><time>09:06</time><i>1</i><div><b>Ayasofya</b><span>60 dk ziyaret</span></div></div>
+            <div class="road"><svg viewBox="0 0 24 52" fill="none" aria-hidden="true"><path d="M12 0C12 9 19 11 19 18C19 27 5 26 5 35C5 42 12 43 12 52" stroke="#8F8A86" stroke-width="7"/><path d="M12 0C12 9 19 11 19 18C19 27 5 26 5 35C5 42 12 43 12 52" stroke="#fff" stroke-width="1.3" stroke-dasharray="4 4"/></svg><div>🚶 9 dk</div></div>
+            <div class="stp"><time>10:15</time><i>2</i><div><b>Hipodrom ve Dikilitaş</b><span>20 dk ziyaret</span></div></div>
+            <div class="road"><svg viewBox="0 0 24 52" fill="none" aria-hidden="true"><path d="M12 0C12 9 19 11 19 18C19 27 5 26 5 35C5 42 12 43 12 52" stroke="#8F8A86" stroke-width="7"/><path d="M12 0C12 9 19 11 19 18C19 27 5 26 5 35C5 42 12 43 12 52" stroke="#fff" stroke-width="1.3" stroke-dasharray="4 4"/></svg><div>🚶 4 dk</div></div>
+            <div class="stp"><time>11:00</time><i>3</i><div><b>Sponsorlu yemek alanı</b></div></div>
+            <div class="road"><svg viewBox="0 0 24 52" fill="none" aria-hidden="true"><path d="M12 0C12 9 19 11 19 18C19 27 5 26 5 35C5 42 12 43 12 52" stroke="#8F8A86" stroke-width="7"/><path d="M12 0C12 9 19 11 19 18C19 27 5 26 5 35C5 42 12 43 12 52" stroke="#fff" stroke-width="1.3" stroke-dasharray="4 4"/></svg><div>🚶 11 dk</div></div>
+            <div class="stp"><time>11:56</time><i>4</i><div><b>Kapalıçarşı</b><span>60 dk ziyaret</span></div></div>
+            <div class="road"><svg viewBox="0 0 24 52" fill="none" aria-hidden="true"><path d="M12 0C12 9 19 11 19 18C19 27 5 26 5 35C5 42 12 43 12 52" stroke="#8F8A86" stroke-width="7"/><path d="M12 0C12 9 19 11 19 18C19 27 5 26 5 35C5 42 12 43 12 52" stroke="#fff" stroke-width="1.3" stroke-dasharray="4 4"/></svg><div>🚶 5 dk</div></div>
+            <div class="stp"><time>13:01</time><i>5</i><div><b>Sahaflar Çarşısı</b><span>20 dk ziyaret</span></div></div>
+          </div>
+        </div></div>
+        <div class="go">Yürümeye başla</div>
+      </div>
     </div>
   </div>
 </div>
 
 <div class="ov side hud off" id="ovHud">
-  <svg viewBox="0 0 200 230" role="img" aria-label="ROVIA pusulası">
-    <defs>
-      <linearGradient id="cb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a2e33"/><stop offset="1" stop-color="#14090B"/></linearGradient>
-      <radialGradient id="cs" cx=".4" cy=".35" r=".8"><stop offset="0" stop-color="#2f1a1e"/><stop offset="1" stop-color="#120709"/></radialGradient>
-    </defs>
-    <rect x="88" y="0" width="24" height="26" rx="6" fill="#4a2e33"/>
-    <circle cx="100" cy="122" r="96" fill="url(#cb)"/>
-    <circle cx="100" cy="122" r="96" fill="none" stroke="#7a5a5f" stroke-width="2" opacity=".6"/>
-    <circle cx="100" cy="122" r="80" fill="url(#cs)"/>
-    <g stroke="#6E5B57" stroke-width="2"><line x1="100" y1="46" x2="100" y2="54"/><line x1="176" y1="122" x2="168" y2="122"/><line x1="100" y1="198" x2="100" y2="190"/><line x1="24" y1="122" x2="32" y2="122"/></g>
-    <g id="hudArrow"><path d="M100 64 L122 120 L100 108 L78 120 Z" fill="#F2C046"/><path d="M100 64 L100 108 L78 120 Z" fill="#C99A22"/></g>
-    <text id="hudDist" x="100" y="160" text-anchor="middle" font-family="Anton,Impact,sans-serif" font-size="26" fill="#F6EEE3">650 m</text>
-    <text id="hudTurn" x="100" y="178" text-anchor="middle" font-family="Instrument Sans,sans-serif" font-size="12" fill="#C9B8AE">düz devam</text>
-    <path d="M40 70 A80 80 0 0 1 90 43" stroke="#fff" stroke-opacity=".18" stroke-width="5" fill="none" stroke-linecap="round"/>
-  </svg>
-  <div class="lbl" id="hudLbl">Hedef: Ayasofya</div>
+  <div class="dev" role="img" aria-label="ROVIA pusulası: yürürken 3B maket harita, durağa varınca yapının yakından görünüşü">
+    <svg viewBox="0 0 200 220" aria-hidden="true">
+      <defs><linearGradient id="cb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a2e33"/><stop offset="1" stop-color="#14090B"/></linearGradient></defs>
+      <rect x="88" y="0" width="24" height="30" rx="6" fill="#4a2e33"/>
+      <circle cx="100" cy="120.5" r="97" fill="url(#cb)"/>
+      <circle cx="100" cy="120.5" r="97" fill="none" stroke="#7a5a5f" stroke-width="2" opacity=".6"/>
+    </svg>
+    <div class="lcd" id="lcd"></div>
+  </div>
+  <div class="lbl" id="hudLbl">Sıradaki · 1/5</div>
+  <a class="osm" href="https://www.openstreetmap.org/copyright">© OpenStreetMap katkıcıları</a>
 </div>
 
 <div class="ov side bub-wrap off" id="ovBub">
   <div class="bubbles" aria-label="Sofra modunda örnek çeviri">
-    <div class="bub off"><small>Esnaf</small>Bugün kuru fasulye çok taze, yanına pilav da koyayım mı?</div>
-    <div class="bub r off"><small>ROVIA · English</small>The white beans are very fresh today. Shall I add some rice on the side?</div>
-    <div class="bub off"><small>Esnaf</small>Çayınız benden, afiyet olsun.</div>
-    <div class="bub r off"><small>ROVIA · English</small>The tea is on me. Enjoy your meal.</div>
+    <div class="bub off"><small>Esnaf</small>Bugün kuru fasulye ve pilav var.</div>
+    <div class="bub r off"><small>ROVIA · English</small>Today we have white bean stew and rice.</div>
+    <div class="bub off"><small>Esnaf</small>Çay ister misiniz?</div>
+    <div class="bub r off"><small>ROVIA · English</small>Would you like some tea?</div>
   </div>
 </div>
 
@@ -489,6 +560,7 @@ footer .logo img{width:44px;height:44px;border-radius:12px}
     <div class="done" id="done"></div>
     <div class="pt" style="left:0"><span>Otel</span></div>
     <div class="pt" style="left:51.85%"><span>Ayasofya</span></div>
+    <div class="pt" style="left:77.6%"><span>Dikilitaş</span></div>
     <div class="pt" style="left:100%"><span>Lokanta</span></div>
     <div class="me" id="me"></div>
   </div>
@@ -547,7 +619,7 @@ H.forEach(([x,w,h,c])=>{const top=640-h;
 
 /* park ağaçları ve bank */
 const park=$('park');
-[2010,2090,2190,2300,2400].forEach((tx,i)=>{const s=.85+((i*37)%10)/25;
+[2010,2090,2190,2300].forEach((tx,i)=>{const s=.85+((i*37)%10)/25;
   el(park,'rect',{x:tx-6,y:560,width:12,height:80,class:'f-roof'});
   el(park,'circle',{cx:tx,cy:560-50*s,r:60*s,class:i%2?'f-tree':'f-tree2'});
   el(park,'circle',{cx:tx-34*s,cy:560-20*s,r:40*s,class:i%2?'f-tree2':'f-tree'});
@@ -564,14 +636,16 @@ const rl=$('roadLines');for(let rx=-1400;rx<4800;rx+=120)el(rl,'rect',{x:rx,y:75
 
 /* ---------- kaydırma ---------- */
 const story=document.querySelector('.story'),stage=$('stage');
-const K=[[0,300],[.16,300],[.42,1700],[.58,1700],[.82,3000],[1,3000]];
+const K=[[0,300],[.21,300],[.43,1700],[.57,1700],[.8,3000],[1,3000]];
 const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
 const smooth=t=>t*t*(3-2*t);
 const caps=[...document.querySelectorAll('[data-cap]')];
 const bubs=[...document.querySelectorAll('#ovBub .bub')];
-const SUB="“Bu kubbenin altında bin beş yüz yıldır dualar yankılanıyor. Başını kaldır: kırk pencereden süzülen ışık, kubbeyi havada asılı gibi gösterir…”";
+/* uygulamadaki Ayasofya anlatımının başı (src/data/narration.ts) */
+const SUB="“Şu anda Sultanahmet Meydanı'ndasınız. Solunuzda yükselen o dev kubbe, bin beş yüz yıla yakın süredir bu şehrin silüetini taşıyan Ayasofya…”";
+const tiles=[...document.querySelectorAll('.tile[data-pick]')].filter(t=>t.dataset.pick);
 const nodes={walker:$('walker'),nearLeg:$('nearLeg'),farLeg:$('farLeg'),nearShin:$('nearShin'),farShin:$('farShin'),farArm:$('farArm'),farFore:$('farFore'),nearArm:$('nearArm'),headTilt:$('headTilt'),
-  near:$('lNear'),mid:$('lMid'),far:$('lFar'),cloud:$('lCloud'),sun:$('sun'),walked:$('walked'),handArrow:$('handArrow'),hudArrow:$('hudArrow'),hudDist:$('hudDist'),hudTurn:$('hudTurn'),hudLbl:$('hudLbl'),
+  near:$('lNear'),mid:$('lMid'),far:$('lFar'),cloud:$('lCloud'),sun:$('sun'),walked:$('walked'),lcd:$('lcd'),hudLbl:$('hudLbl'),pick:$('scrPick'),plan:$('scrPlan'),roll:$('planRoll'),
   hud:$('ovHud'),phone:$('ovPhone'),bub:$('ovBub'),hero:$('ovHero'),sub:$('subText'),done:$('done'),me:$('me')};
 const show=(n,on)=>n.classList.toggle('off',!on);
 
@@ -603,32 +677,39 @@ function frame(){
   nodes.nearArm.setAttribute('transform',`translate(4 ${-94+A*1.5*Math.abs(s)})`);
 
   // Ayasofya'da başını kaldırır
-  const L=clamp((p-.42)/.03)*clamp((.6-p)/.03);
+  const L=clamp((p-.43)/.03)*clamp((.59-p)/.03);
   nodes.headTilt.setAttribute('transform',`translate(0 -6) rotate(${-16*L} 2 -10)`);
-  stage.classList.toggle('listening',p>.43&&p<.6);
+  const pass=wx>2340&&wx<2460; // Dikilitaş'ın yanından geçiyor
+  stage.classList.toggle('listening',p>.44&&p<.58||pass);
   stage.classList.toggle('walking',A>.2);
 
-  // pusula
-  let ang=0,dist='',turn='düz devam',lbl='Hedef: Ayasofya';
-  if(wx<1700||p<.42){ang=wx>850&&wx<1150?80*Math.sin(Math.PI*(wx-850)/300):0;dist=Math.max(0,Math.round((1700-wx)/1400*65))*10+' m'}
-  else if(p<.58){dist='Varış';turn='hikâye başladı';lbl='Ayasofya'}
-  else{ang=wx>2250&&wx<2550?-75*Math.sin(Math.PI*(wx-2250)/300):0;dist=Math.max(0,Math.round((3000-wx)/1300*52))*10+' m';lbl='Hedef: Esnaf lokantası';if(wx>2990){dist='Varış';turn='afiyet olsun'}}
-  if(ang>30)turn='sağa dön';if(ang<-30)turn='sola dön';
-  const buzz=Math.abs(ang)>55;
-  nodes.hud.classList.toggle('buzz',buzz);stage.classList.toggle('buzzing',buzz);
-  nodes.handArrow.setAttribute('transform',`rotate(${ang})`);
-  nodes.hudArrow.setAttribute('transform',`rotate(${ang} 100 116)`);
-  nodes.hudDist.textContent=dist;nodes.hudTurn.textContent=turn;nodes.hudLbl.textContent=lbl;
+  // pusula: yolun o noktasında kartın çizdiği kare
+  let k,lbl;
+  if(p<.43){k=(wx-300)/1400*39;lbl='Sıradaki · 1/5'}
+  else if(p<.575){k=40+clamp((p-.43)/.13)*15;lbl='Hikâye başladı'}
+  else if(wx<=2340){k=56+(wx-1700)/640*33;lbl='Sıradaki · 2/5'}
+  else if(pass){k=90+(wx-2340)/120*11;lbl='Hikâye başladı'}
+  else if(p<.8){k=102+(wx-2460)/540*19;lbl='Sıradaki · 3/5'}
+  else{k=122+clamp((p-.8)/.03)*9;lbl='Afiyet olsun'}
+  k=Math.round(k);
+  nodes.lcd.style.backgroundPosition=`${k%10/9*100}% ${Math.floor(k/10)/13*100}%`;
+  nodes.hudLbl.textContent=lbl;
+
+  // telefon: ilgi alanları, sonra günün rotası
+  const planOn=p>=.125;
+  show(nodes.pick,!planOn);show(nodes.plan,planOn);
+  tiles.forEach(t=>t.classList.toggle('on',p>+t.dataset.pick));
+  nodes.roll.style.transform=`translateY(${-clamp((p-.155)/.04)*Math.max(0,nodes.roll.offsetHeight-nodes.roll.parentNode.offsetHeight)}px)`;
 
   // katmanlar
-  const stg=p<.06?-1:p<.16?0:p<.42?1:p<.6?2:p<.82?3:4;
+  const stg=p<.045?-1:p<.125?0:p<.21?1:p<.43?2:p<.575?3:p<.835?4:5;
   show(nodes.hero,stg===-1);
   caps.forEach((c,i)=>show(c,i===stg));
-  show(nodes.phone,stg===0);
-  show(nodes.hud,stg>=1&&stg<=3);
-  show(nodes.bub,stg===4);
-  bubs.forEach((b,i)=>{show(b,p>.835+i*.035);b.classList.toggle('old',i+2<bubs.length&&p>.835+(i+2)*.035)});
-  nodes.sub.textContent=SUB.slice(0,Math.round(SUB.length*clamp((p-.44)/.13)));
+  show(nodes.phone,stg===0||stg===1);
+  show(nodes.hud,stg>=2&&stg<=4);
+  show(nodes.bub,stg===5);
+  bubs.forEach((b,i)=>{show(b,p>.85+i*.03);b.classList.toggle('old',i+2<bubs.length&&p>.85+(i+2)*.03)});
+  nodes.sub.textContent=SUB.slice(0,Math.round(SUB.length*clamp((p-.445)/.1)));
   const rp=(wx-300)/2700*100;
   nodes.done.style.width=rp+'%';nodes.me.style.left=rp+'%';
 }
