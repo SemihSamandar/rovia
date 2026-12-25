@@ -41,7 +41,12 @@
   --s-stone:light-dark(#CBAF90,#2F1B1F);
   --s-curb:light-dark(#B89A7C,#24141A);
   --s-road:light-dark(#6B5A57,#120A0C);
-  --s-shadow:light-dark(rgba(42,20,24,.22),rgba(0,0,0,.45))}
+  --s-shadow:light-dark(rgba(42,20,24,.22),rgba(0,0,0,.45));
+  /* otel lobisi */
+  --s-hall:light-dark(#F5E8D2,#35222A);
+  --s-hall2:light-dark(#E2C9A4,#2A1A20);
+  --s-floor:light-dark(#EADDC8,#2F1E23);
+  --s-floor2:light-dark(#D2BA97,#25161A)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html{scroll-padding-top:72px;scroll-behavior:smooth}
@@ -79,6 +84,7 @@ nav .links a:hover{color:var(--acc)}
 .f-aya{fill:var(--s-aya)}.f-aya2{fill:var(--s-aya2)}.f-tree{fill:var(--s-tree)}.f-tree2{fill:var(--s-tree2)}
 .f-walk{fill:var(--s-walk)}.f-stone{fill:var(--s-stone)}.f-curb{fill:var(--s-curb)}.f-road{fill:var(--s-road)}.f-shadow{fill:var(--s-shadow)}
 .f-ink{fill:var(--deep)}
+.f-hall{fill:var(--s-hall)}.f-hall2{fill:var(--s-hall2)}.f-floor{fill:var(--s-floor)}.f-floor2{fill:var(--s-floor2)}
 .glyph{fill:none;stroke:var(--s-aya);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
 
 /* yüzen katmanlar */
@@ -254,7 +260,25 @@ footer .logo img{width:44px;height:44px;border-radius:12px}
     </pattern>
     <pattern id="awn" width="40" height="40" patternUnits="userSpaceOnUse"><rect width="20" height="40" fill="#B0392E"/><rect x="20" width="20" height="40" fill="#F6EEE3"/></pattern>
     <pattern id="cloth" width="10" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill="#F6EEE3"/><rect width="5" height="5" fill="#B0392E"/><rect x="5" y="5" width="5" height="5" fill="#B0392E"/></pattern>
+    <pattern id="tiles" width="80" height="44" patternUnits="userSpaceOnUse"><rect width="80" height="44" class="f-floor"/><rect width="40" height="22" class="f-floor2"/><rect x="40" y="22" width="40" height="22" class="f-floor2"/></pattern>
+    <radialGradient id="glow"><stop offset="0" stop-color="#FFE3A0" stop-opacity=".75"/><stop offset="1" stop-color="#FFE3A0" stop-opacity="0"/></radialGradient>
+    <g id="pBody">
+      <rect x="-9" y="-5" width="18" height="18" rx="5" fill="currentColor"/>
+      <path d="M-25 16.5a13 13 0 0 1 13-13h24a13 13 0 0 1 13 13V55.6a25 25 0 0 1-25 25a25 25 0 0 1-25-25Z" fill="currentColor" stroke="#fff" stroke-opacity=".35" stroke-width="1.6"/>
+      <rect x="-6" y="-1.8" width="12" height="3.6" rx="1.8" fill="#14090B" opacity=".6"/>
+      <rect x="24" y="25" width="4.5" height="9" rx="2" fill="#B8B9BD"/><rect x="24" y="39" width="4.5" height="9" rx="2" fill="#B8B9BD"/>
+    </g>
+    <g id="dNavy"><g color="#27406B"><use href="#pBody"/></g><circle cy="30.5" r="22" fill="#A9AAAE"/><circle cy="30.5" r="18" fill="#EDE6DA"/><path d="M-14 22h8v7h-8zM6 19h9v8H6zM9 33h7v7H9zM-13 34h6v6h-6z" fill="#C9C1B3"/><path d="M-10 27V39H4" stroke="#2F6BE0" stroke-width="3.2" fill="none" stroke-linejoin="round"/><circle cx="5" cy="39" r="4" fill="#2F6BE0" stroke="#fff" stroke-width="1.6"/><path d="M-3 34V23h8v11z" fill="#B5814F"/><path d="M-4 23l5-8 5 8z" fill="#4A5A66"/></g>
+    <g id="dCream"><g color="#DFCBA2"><use href="#pBody"/></g><circle cy="30.5" r="22" fill="#B88A52"/><circle cy="30.5" r="18" fill="#14261f"/><path d="M-11.5 28q4.5-6 9.5-1M2.5 31q4.5-6 9.5-1M-4 39q4 4 9.5 1" stroke="#BFEFE3" stroke-width="2.8" fill="none" stroke-linecap="round"/><path d="M8 17l1 8-8-2.5z" fill="#E3B77C"/></g>
+    <g id="dRust"><g color="#B4491F"><use href="#pBody"/></g><circle cy="30.5" r="22" fill="#8D8F93"/><circle cy="30.5" r="18" fill="#EDE6DA"/><path d="M-14 22h8v7h-8zM6 19h9v8H6zM9 33h7v7H9zM-13 34h6v6h-6z" fill="#C9C1B3"/><path d="M-10 27V39H4" stroke="#2F6BE0" stroke-width="3.2" fill="none" stroke-linejoin="round"/><circle cx="5" cy="39" r="4" fill="#2F6BE0" stroke="#fff" stroke-width="1.6"/><path d="M-6 33v-6h16v6z" fill="#D9773E"/><path d="M-4 27a6 6 0 0 1 12 0z" fill="#7A93A6"/><path d="M-8 33V18M12 33V18" stroke="#B9775F" stroke-width="2"/></g>
+    <g id="dCoal"><g color="#34353A"><use href="#pBody"/></g><circle cy="30.5" r="22" fill="#8D8F93"/><circle cy="30.5" r="18" fill="#14261f"/><path d="M-11.5 28q4.5-6 9.5-1M2.5 31q4.5-6 9.5-1M-4 39q4 4 9.5 1" stroke="#BFEFE3" stroke-width="2.8" fill="none" stroke-linecap="round"/><path d="M8 17l1 8-8-2.5z" fill="#E3B77C"/></g>
+    <!-- askılar: (0,0) pirinç kanca, (0,69.5) cihazın askı deliği -->
+    <g id="sNavy" fill="none"><path id="sNavyLoop" d="M0 0C-11 2-8 34-2 68M0 0C11 2 8 34 2 68" stroke="#22304F" stroke-width="5.5"/><path d="M0 0C-11 2-8 34-2 68M0 0C11 2 8 34 2 68" stroke="#D9CCB2" stroke-width="2.4" stroke-dasharray="3 6"/><rect x="-6" y="44" width="12" height="16" rx="2" fill="#1B2540"/></g>
+    <g id="sLeather"><rect x="-7" y="-5" width="14" height="75" rx="6" fill="#A5532A"/><path d="M-3.5 4V64M3.5 4V64" stroke="#E8C9A0" stroke-width="1.2" stroke-dasharray="3 3"/><circle cy="54" r="4.5" fill="#C9A24B"/></g>
+    <g id="sWeb"><rect x="-10" y="-5" width="20" height="46" rx="4" fill="#6B6A2E"/><path d="M-7 18h14v16h-14zM-7 18l14 16M7 18l-14 16" stroke="#8F8D4A" stroke-width="1.5" fill="none"/><path d="M-11 40h22l-8 28q-3 4-6 0z" fill="none" stroke="#1E1F22" stroke-width="4.5" stroke-linejoin="round"/></g>
+    <g id="sCord" fill="none"><path d="M0 0C-19 4-15 40 0 60C15 40 19 4 0 0Z" stroke="#E4641E" stroke-width="4.5"/><rect x="-12" y="21" width="24" height="9" rx="4.5" fill="#222327"/><rect x="-5" y="56" width="10" height="13" rx="2" fill="#222327"/></g>
   </defs>
+  <g id="cam">
   <rect width="1200" height="800" fill="url(#sky)"/>
   <circle id="sun" cx="900" cy="300" r="56" class="f-sun"/>
   <g id="lCloud"></g>
@@ -270,23 +294,6 @@ footer .logo img{width:44px;height:44px;border-radius:12px}
     <line x1="300" y1="672" x2="3000" y2="672" stroke="#F2C046" stroke-width="4" stroke-dasharray="2 14" stroke-linecap="round" opacity=".9"/>
     <line id="walked" x1="300" y1="672" x2="300" y2="672" stroke="#F2C046" stroke-width="6" stroke-linecap="round"/>
     <g id="houses"></g>
-
-    <!-- Otel -->
-    <g>
-      <rect x="150" y="380" width="290" height="260" class="f-bld3"/>
-      <rect x="138" y="368" width="314" height="16" class="f-roof"/>
-      <rect x="230" y="300" width="130" height="70" class="f-bld3"/>
-      <rect x="222" y="292" width="146" height="12" class="f-roof"/>
-      <g class="f-win">
-        <rect x="178" y="404" width="36" height="52" rx="18"/><rect x="242" y="404" width="36" height="52" rx="18"/><rect x="312" y="404" width="36" height="52" rx="18"/><rect x="376" y="404" width="36" height="52" rx="18"/>
-        <rect x="178" y="480" width="36" height="52" rx="4"/>
-        <rect x="256" y="318" width="22" height="34" rx="11"/><rect x="312" y="318" width="22" height="34" rx="11"/>
-      </g>
-      <rect x="352" y="486" width="80" height="30" rx="4" class="f-ink"/>
-      <text x="392" y="508" text-anchor="middle" font-family="Anton,Impact,sans-serif" font-size="20" fill="#F2C046" letter-spacing="3">OTEL</text>
-      <rect x="262" y="520" width="66" height="120" rx="33" class="f-roof"/>
-      <rect x="236" y="632" width="118" height="8" class="f-curb"/>
-    </g>
 
     <!-- Yerebatan Sarnıcı girişi -->
     <g>
@@ -372,6 +379,69 @@ footer .logo img{width:44px;height:44px;border-radius:12px}
       <text x="3515" y="434" text-anchor="middle" font-family="Anton,Impact,sans-serif" font-size="16" class="f-ink" letter-spacing="3">KAPALIÇARŞI</text>
     </g>
     <g id="lamps"></g>
+    <!-- Otel lobisi (kesit): gezgin ROVIA standından pusulasını alır, sağdaki kapıdan sokağa çıkar -->
+    <g>
+      <rect x="-1500" y="-300" width="1832" height="940" class="f-hall"/>
+      <rect x="-1500" y="540" width="1832" height="100" class="f-hall2"/>
+      <rect x="-1500" y="536" width="1832" height="5" fill="#C9A24B"/>
+      <rect x="-1500" y="640" width="1832" height="170" fill="url(#tiles)"/>
+      <rect x="-1500" y="640" width="1832" height="4" fill="#7A4A2C" opacity=".45"/>
+      <g transform="translate(-760 0)">
+        <path d="M0 536V396a62 62 0 0 1 124 0V536Z" fill="url(#sky)"/>
+        <g class="f-far"><path d="M0 536V500q20-16 34 0a30 28 0 0 1 56 0q16-14 34 2V536Z"/><rect x="24" y="440" width="4" height="66"/><rect x="96" y="440" width="4" height="66"/></g>
+        <path d="M0 536V396a62 62 0 0 1 124 0V536ZM62 334V536M0 432H124" fill="none" stroke="#7A4A2C" stroke-width="7"/>
+      </g>
+      <!-- resepsiyon (açılışta başlığın sağında kalır) -->
+      <text x="-80" y="350" text-anchor="middle" font-family="Anton,Impact,sans-serif" font-size="17" letter-spacing="3" fill="#9A4A36">RESEPSİYON</text>
+      <rect x="-184" y="428" width="120" height="66" rx="6" fill="#7A4A2C"/>
+      <path d="M-172 446h96M-172 472h96" stroke="#C9A24B" stroke-width="3"/>
+      <path d="M-160 448v12M-137 448v12M-114 448v12M-91 448v12M-148 474v12M-103 474v12" stroke="#F2C046" stroke-width="5" stroke-linecap="round"/>
+      <rect x="-212" y="548" width="164" height="92" rx="4" fill="#5B3522"/><rect x="-220" y="538" width="180" height="12" rx="3" fill="#7A4A2C"/>
+      <rect x="-194" y="566" width="128" height="56" rx="4" fill="none" stroke="#C9A24B" stroke-width="2"/>
+      <path d="M-84 538a13 13 0 0 1 26 0z" fill="#C9A24B"/><circle cx="-71" cy="523" r="3" fill="#C9A24B"/>
+      <!-- saksı -->
+      <path d="M-270 640l-6-40h40l-6 40z" fill="#9A4A36"/>
+      <path d="M-256 600q-30-30-26-62q22 20 26 62q-4-50 12-78q14 40-12 78q14-36 36-46q-4 34-36 46" class="f-tree"/>
+      <!-- raf: çini vazo, tabak, küçük Galata Kulesi (geniş ekranlarda görünür) -->
+      <g transform="translate(-660 0)">
+        <rect x="-178" y="470" width="138" height="8" rx="2" fill="#7A4A2C"/>
+        <path d="M-160 470q-16-20-2-34q4-4 3-12h12q-1 8 3 12q14 14-2 34z" fill="#F6EEE3"/><path d="M-163 450q10 8 20 0M-160 438q7 5 14 0" stroke="#2F5B9C" stroke-width="3" fill="none"/>
+        <circle cx="-108" cy="448" r="22" fill="#F6EEE3"/><circle cx="-108" cy="448" r="16" fill="none" stroke="#2F5B9C" stroke-width="3" stroke-dasharray="5 3"/><circle cx="-108" cy="448" r="6" fill="#2F5B9C"/>
+        <path d="M-74 470v-38h20v38z" fill="#EBD5B8"/><path d="M-77 432l13-20 13 20z" fill="#4A5A66"/><rect x="-68" y="440" width="7" height="10" rx="3" fill="#6E4038"/>
+      </g>
+      <!-- standın üstündeki lamba -->
+      <path d="M101-300V300" stroke="#7A4A2C" stroke-width="3"/>
+      <path d="M79 322q2-24 22-24t22 24z" fill="#C9A24B"/>
+      <ellipse cx="101" cy="420" rx="150" ry="130" fill="url(#glow)" opacity=".7"/>
+      <!-- stant masası -->
+      <rect x="22" y="497" width="158" height="30" rx="3" fill="#5B3522"/><rect x="86" y="509" width="30" height="5" rx="2" fill="#C9A24B"/>
+      <path d="M30 527h9l-2 113h-5zM163 527h9l-2 113h-5z" fill="#5B3522"/>
+      <rect x="14" y="490" width="174" height="9" rx="3" fill="#8A5A36"/>
+      <g transform="translate(101 490) scale(.5)">
+        <path d="M-146-32V-212a32 32 0 0 1 32-32H114a32 32 0 0 1 32 32V-32Z" fill="#24392C"/>
+        <path d="M-134-32V-193a22 22 0 0 1 22-22H112a22 22 0 0 1 22 22V-32Z" fill="#E9DEC8"/>
+        <path d="M-143-190q4-30 26-34t30-16M-143-176q3-20 18-26M143-190q-4-30-26-34t-30-16M143-176q-3-20-18-26" stroke="#E3B77C" stroke-width="1.6" fill="none" opacity=".45"/>
+        <rect x="-156" y="-34" width="312" height="34" rx="9" fill="#5B3522"/>
+        <rect x="-156" y="-28" width="312" height="3" fill="#C9A24B"/>
+        <text x="4" y="-8" text-anchor="middle" font-family="Georgia,serif" font-size="15" letter-spacing="8" fill="#C9A24B">ROVIA</text>
+        <g transform="translate(-96 -199)"><g><use href="#sNavy"/><use href="#dNavy" y="69.5"/></g></g>
+        <g transform="translate(-32 -199)"><g id="onPeg"><use href="#sLeather"/><use href="#dCream" y="69.5"/></g></g>
+        <g transform="translate(32 -199)"><g><use href="#sWeb"/><use href="#dRust" y="69.5"/></g></g>
+        <g transform="translate(96 -199)"><g><use href="#sCord"/><use href="#dCoal" y="69.5"/></g></g>
+        <circle cx="-96" cy="-200" r="8.5" fill="#C9A24B" stroke="#8A6A2C" stroke-width="2"/><rect x="-112" y="-50" width="32" height="7" rx="2" fill="#C9A24B"/>
+        <circle cx="-32" cy="-200" r="8.5" fill="#C9A24B" stroke="#8A6A2C" stroke-width="2"/><rect x="-48" y="-50" width="32" height="7" rx="2" fill="#C9A24B"/>
+        <circle cx="32" cy="-200" r="8.5" fill="#C9A24B" stroke="#8A6A2C" stroke-width="2"/><rect x="16" y="-50" width="32" height="7" rx="2" fill="#C9A24B"/>
+        <circle cx="96" cy="-200" r="8.5" fill="#C9A24B" stroke="#8A6A2C" stroke-width="2"/><rect x="80" y="-50" width="32" height="7" rx="2" fill="#C9A24B"/>
+      </g>
+      <!-- çıkış kapısı -->
+      <path d="M220 640V390a48 48 0 0 1 96 0V640Z" fill="url(#sky)"/>
+      <path d="M220 640V390a48 48 0 0 1 96 0V640" fill="none" stroke="#7A4A2C" stroke-width="10"/>
+      <path d="M225 392l26 14v234h-26z" fill="#7A4A2C"/><circle cx="244" cy="520" r="4" fill="#F2C046"/>
+      <rect x="318" y="-300" width="16" height="940" class="f-roof"/>
+      <path d="M334 296h14" stroke="#2A1418" stroke-width="4"/>
+      <rect x="346" y="282" width="80" height="30" rx="4" class="f-ink"/>
+      <text x="386" y="304" text-anchor="middle" font-family="Anton,Impact,sans-serif" font-size="20" fill="#F2C046" letter-spacing="3">OTEL</text>
+    </g>
   </g>
 
   <!-- gezgin -->
@@ -395,21 +465,10 @@ footer .logo img{width:44px;height:44px;border-radius:12px}
     <path d="M-18 4 H20 V12 H-18Z" fill="#C99A22"/>
     <path d="M6 -100 V8" stroke="#C99A22" stroke-width="2"/>
     <path d="M-12 -100 Q-16 -70 -14 -46" stroke="#5E2A22" stroke-width="5" fill="none" stroke-linecap="round"/>
-    <!-- çantada asılı PUSULA Damla: birimler tasarımın milimetresi, başlangıç noktası askı deliği -->
+    <!-- çantaya takılan PUSULA: lobideki standdan alınan krem renkli olan -->
     <g transform="translate(-31 -91)">
       <g id="charm">
-        <g transform="translate(0 7.9) scale(.34)">
-          <g fill="#B88A52"><rect x="23" y="-4.2" width="3.6" height="8.4" rx="1.2" transform="translate(0 61.5) rotate(10)"/><rect x="23" y="-4.2" width="3.6" height="8.4" rx="1.2" transform="translate(0 61.5) rotate(45)"/></g>
-          <path d="M11.7 -1.1A12 12 0 0 0 -11.7 -1.1L-24.4 56.1A25 25 0 1 0 24.4 56.1Z" fill="#EDAE8A"/>
-          <path d="M9.8 -.7A10 10 0 0 0 -9.8 -.7L-22.5 56.5A23 23 0 1 0 22.5 56.5Z" fill="#C9683F"/>
-          <circle r="3.6" fill="#5E2A22"/>
-          <ellipse cy="-11.6" rx="5.5" ry="11.6" fill="none" stroke="#C8C8CC" stroke-width="2.6"/>
-          <path d="M-3.3 31.5V19H1.2A3.6 3.6 0 0 1 1.2 26.2H-3.3M1 26.2L5 31.5" stroke="#E3B77C" stroke-width="3" fill="none"/>
-          <circle cy="61.5" r="20.3" fill="#B88A52"/>
-          <circle cy="61.5" r="16.6" class="lcd-bg"/>
-          <path d="M0 67V59L6 49" class="lcd-way" stroke-width="5" fill="none" stroke-linejoin="round"/>
-          <circle cy="67" r="5" fill="#3F3DF0" stroke="#fff" stroke-width="1.8"/>
-        </g>
+        <g id="onBag" transform="scale(.32)" display="none"><g transform="scale(1 .55)"><use href="#sLeather"/></g><use href="#dCream" y="38.2"/></g>
       </g>
       <rect x="-4" y="-3" width="8" height="4.5" rx="2" fill="#5E2A22"/>
     </g>
@@ -437,10 +496,14 @@ footer .logo img{width:44px;height:44px;border-radius:12px}
         </g>
       </g>
     </g>
+    <g id="carry" display="none"><g id="carryStrap"><use href="#sLeather"/></g><g id="carryBody"><use href="#dCream"/></g></g>
     <g id="nearArm" transform="translate(4 -94)">
       <rect x="-7.5" y="-4" width="15" height="52" rx="7.5" fill="#E2AE36"/>
       <g id="nearFore" transform="translate(0 44) rotate(-18)"><rect x="-6.5" y="-3" width="13" height="42" rx="6.5" fill="#E2AE36"/><circle cx="0" cy="42" r="7.5" fill="#C98E6B"/></g>
     </g>
+  </g>
+  <!-- kapının ön pervazı: gezgin arkasından geçip çıkar -->
+  <g id="jamb"><rect x="318" y="326" width="16" height="330" rx="3" fill="#5B3522"/><rect x="315" y="320" width="22" height="10" rx="3" fill="#C9A24B"/></g>
   </g>
 </svg>
 
@@ -619,15 +682,17 @@ const rl=$('roadLines');for(let rx=-1400;rx<4800;rx+=120)el(rl,'rect',{x:rx,y:75
 
 /* ---------- kaydırma ---------- */
 const story=document.querySelector('.story'),stage=$('stage');
-const K=[[0,300],[.21,300],[.43,1700],[.57,1700],[.8,3000],[1,3000]];
+const K=[[0,-170],[.025,-170],[.105,0],[.215,0],[.43,1700],[.57,1700],[.8,3000],[1,3000]];
 /* yol boyunca baktığı yerler: [konum, baş eğimi (eksi: yukarı), dönüş derecesi (artı: sağına, bize; eksi: soluna, yapılara)] */
 const LOOK=[[300,0,0],[390,-12,-24],[480,-12,-24],[580,0,60],[670,0,60],[770,-2,0],[870,-16,-24],[950,-16,-24],
   [1040,8,-24],[1130,8,-24],[1230,0,65],[1320,0,65],[1420,-8,0],[1500,-18,-24],[1610,-18,-24],[1700,-14,-24],
   [1820,0,60],[1900,0,60],[2000,-8,-24],[2100,-6,-24],[2200,6,55],[2280,0,0],[2360,-22,-24],[2440,-22,-24],
   [2520,0,60],[2600,0,60],[2700,-12,-24],[2800,-8,-24],[2880,0,50],[2930,0,50],[3000,0,0]];
-function look(x){
-  let i=1;while(i<LOOK.length-1&&x>LOOK[i][0])i++;
-  const [x0,t0,y0]=LOOK[i-1],[x1,t1,y1]=LOOK[i],u=smooth(clamp((x-x0)/(x1-x0)));
+/* lobide baktığı yerler: [kaydırma, eğim, dönüş] */
+const LOBBY=[[0,-6,0],[.025,-6,0],[.055,-14,-24],[.08,0,55],[.105,8,0],[.122,10,25],[.15,6,0],[.17,8,45],[.19,8,45],[.212,0,0]];
+function look(x,table=LOOK){
+  let i=1;while(i<table.length-1&&x>table[i][0])i++;
+  const [x0,t0,y0]=table[i-1],[x1,t1,y1]=table[i],u=smooth(clamp((x-x0)/(x1-x0)));
   return[t0+(t1-t0)*u,y0+(y1-y0)*u];
 }
 /* başı döndürür: yüzün parçaları küre üzerindeymiş gibi kayar */
@@ -648,6 +713,17 @@ function turnHead(yaw,tilt){
   set(n.cup,{x:f(e-w/2),width:f(w)});set(n.dot,{cx:f(e)});set(n.cupF,{cx:f(g)});
   n.band.setAttribute('d',`M${f(e)}-32Q${f((e+g)/2)}-60 ${f(g)}-32`);
 }
+/* ön kolu omza göre verilen noktaya uzatır: [omuz açısı, dirsek açısı] */
+function reach([dx,dy]){
+  const deg=180/Math.PI,d=clamp(Math.hypot(dx,dy),4,86);
+  const a=Math.atan2(-dx,dy)*deg,b=Math.acos(clamp((44*44+d*d-42*42)/(88*d),-1,1))*deg,
+        g=Math.acos(clamp((44*44+42*42-d*d)/(2*44*42),-1,1))*deg;
+  return[a+b,g-180];
+}
+const bez=(a,c,b,t)=>a.map((v,i)=>(1-t)*(1-t)*v+2*(1-t)*t*c[i]+t*t*b[i]);
+/* elin omza göre yerleri: yanda, standdaki kancada, çantanın üstünde */
+const REST=[13,84],PEG=[81,-25.5],BAG=[-35,3];
+let clippedBefore=false;
 const END=.87; // hikâye lokantaya varınca biter
 const clamp=(v,a=0,b=1)=>Math.min(b,Math.max(a,v));
 const smooth=t=>t*t*(3-2*t);
@@ -657,6 +733,7 @@ const SUB="“Şu anda Sultanahmet Meydanı'ndasınız. Solunuzda yükselen o de
 const tiles=[...document.querySelectorAll('.tile[data-pick]')].filter(t=>t.dataset.pick);
 const nodes={walker:$('walker'),nearLeg:$('nearLeg'),farLeg:$('farLeg'),nearShin:$('nearShin'),farShin:$('farShin'),farArm:$('farArm'),farFore:$('farFore'),nearArm:$('nearArm'),nearFore:$('nearFore'),charm:$('charm'),headTilt:$('headTilt'),face:$('hFace'),nose:$('hNose'),noseB:$('hNoseB'),eyeA:$('hEyeA'),eyeB:$('hEyeB'),mouth:$('hMouth'),band:$('hBand'),cup:$('hCup'),dot:$('hDot'),cupF:$('hCupF'),
   near:$('lNear'),mid:$('lMid'),far:$('lFar'),cloud:$('lCloud'),sun:$('sun'),walked:$('walked'),lcd:$('lcd'),hudLbl:$('hudLbl'),pick:$('scrPick'),plan:$('scrPlan'),roll:$('planRoll'),
+  cam:$('cam'),jamb:$('jamb'),onPeg:$('onPeg'),onBag:$('onBag'),carry:$('carry'),carryStrap:$('carryStrap'),carryBody:$('carryBody'),
   hud:$('ovHud'),phone:$('ovPhone'),hero:$('ovHero'),sub:$('subText'),done:$('done'),me:$('me')};
 const show=(n,on)=>n.classList.toggle('off',!on);
 
@@ -693,7 +770,19 @@ function frame(){
   nodes.far.setAttribute('transform',`translate(${-off*.28} 0)`);
   nodes.cloud.setAttribute('transform',`translate(${-off*.12} 0)`);
   nodes.sun.setAttribute('cy',300-p*190);
-  nodes.walked.setAttribute('x2',wx);
+  nodes.walked.setAttribute('x2',Math.max(300,wx));
+  nodes.jamb.setAttribute('transform',`translate(${-off} 0)`);
+  // lobide kamera yakın durur, sokağa çıkınca uzaklaşır (dar ekranda yakınlaşmaz)
+  const W=stage.clientWidth,H=stage.clientHeight,fit=Math.max(W/1200,H/800);
+  const zMax=clamp(Math.min(W/fit/880,(H/fit-250)/290),1,1.35);
+  const z=1+(zMax-1)*(1-smooth(clamp((p-.2)/.06)));
+  // telefon standın önüne geliyorsa sahne sola kayar (telefon gizliyken genişliği sıfırdır)
+  let pan=0;
+  if(nodes.phone.offsetWidth){
+    const standRight=W/2+(457+(788-457)*zMax-600)*fit;
+    pan=Math.max(0,standRight+12-nodes.phone.offsetLeft)/fit*(1-smooth(clamp((p-.2)/.06)));
+  }
+  nodes.cam.setAttribute('transform',`translate(${457*(1-z)-pan} ${640*(1-z)}) scale(${z})`);
 
   // yürüyüş döngüsü
   const ph=(wx-300)/150*Math.PI*2,s=Math.sin(ph),c=Math.cos(ph);
@@ -709,16 +798,39 @@ function frame(){
   nodes.nearFore.setAttribute('transform',`translate(0 44) rotate(${-18-14*A*Math.max(0,s)})`);
   pull(wx);
 
+  // standdan bir pusula alıp çantasına takar
+  const seg=(a,b)=>smooth(clamp((p-a)/(b-a)));
+  const taken=p>=.15,clipped=p>=.189;
+  if(p>.118&&p<.212){
+    const hand=p<.148?bez(REST,[62,50],PEG,seg(.118,.148)):p<.153?PEG:p<.186?bez(PEG,[30,55],BAG,seg(.153,.186))
+      :p<.192?BAG:bez(BAG,[-30,62],REST,seg(.192,.212));
+    const[a1,a2]=reach(hand);
+    nodes.nearArm.setAttribute('transform',`translate(4 -94) rotate(${a1.toFixed(1)})`);
+    nodes.nearFore.setAttribute('transform',`translate(0 44) rotate(${a2.toFixed(1)})`);
+    if(taken&&!clipped){
+      const u=seg(.153,.186),size=.5-.18*u,len=1-.45*u,rad=Math.PI/180;
+      const hx=4-44*Math.sin(a1*rad)-42*Math.sin((a1+a2)*rad),hy=-94+44*Math.cos(a1*rad)+42*Math.cos((a1+a2)*rad);
+      nodes.carry.setAttribute('transform',`translate(${hx.toFixed(1)} ${hy.toFixed(1)}) scale(${size.toFixed(3)})`);
+      nodes.carryStrap.setAttribute('transform',`scale(1 ${len.toFixed(3)})`);
+      nodes.carryBody.setAttribute('transform',`translate(0 ${(69.5*len).toFixed(1)})`);
+    }
+  }
+  nodes.onPeg.setAttribute('display',taken?'none':'inline');
+  nodes.carry.setAttribute('display',taken&&!clipped?'inline':'none');
+  nodes.onBag.setAttribute('display',clipped?'inline':'none');
+  if(clipped&&!clippedBefore&&!calm.matches){th=12;om=0;if(!swingT){swingT=performance.now();requestAnimationFrame(swing)}}
+  clippedBefore=clipped;
+
   // yürürken etrafına bakar; Ayasofya'da durunca başını kaldırır
   const L=clamp((p-.43)/.03)*clamp((.59-p)/.03);
-  const [egim,donus]=look(wx);
+  const [egim,donus]=p<.215?look(p,LOBBY):look(wx);
   turnHead(donus+(-22-donus)*L,egim+(-16-egim)*L);
   const pass=wx>2340&&wx<2460; // Dikilitaş'ın yanından geçiyor
   stage.classList.toggle('listening',p>.44&&p<.58||pass);
 
   // pusula: yolun o noktasında kartın çizdiği kare
   let k,lbl;
-  if(p<.43){k=(wx-300)/1400*39;lbl='Sıradaki · 1/5'}
+  if(p<.43){k=clamp((wx-300)/1400)*39;lbl='Sıradaki · 1/5'}
   else if(p<.575){k=40+clamp((p-.43)/.13)*15;lbl='Hikâye başladı'}
   else if(wx<=2340){k=56+(wx-1700)/640*33;lbl='Sıradaki · 2/5'}
   else if(pass){k=90+(wx-2340)/120*11;lbl='Hikâye başladı'}
@@ -741,7 +853,7 @@ function frame(){
   show(nodes.phone,stg===0||stg===1);
   show(nodes.hud,stg>=2);
   nodes.sub.textContent=SUB.slice(0,Math.round(SUB.length*clamp((p-.445)/.1)));
-  const rp=(wx-300)/2700*100;
+  const rp=clamp((wx-300)/2700)*100;
   nodes.done.style.width=rp+'%';nodes.me.style.left=rp+'%';
 }
 let q=false;
