@@ -33,7 +33,7 @@ import { offlineLeg, offlineLegNear } from '../lib/offlineRoutes';
 import { nextManeuver, stepIndices } from '../lib/navigation';
 import type { LatLng, Poi } from '../lib/types';
 import { contentLang, contentSpeech } from '../i18n/langs';
-import { isNarrating, narrate, pauseNarration, resumeNarration, stopNarration } from '../lib/narrator';
+import { narrate, pauseNarration, resumeNarration, stopNarration } from '../lib/narrator';
 import { useApp } from '../state/AppState';
 import { useDevice } from '../state/Device';
 
@@ -69,6 +69,13 @@ export default function WalkScreen() {
     demoRef.current = demo;
   }, [demo]);
   const [paused, setPaused] = useState(false);
+  const pausedRef = useRef(false);
+  useEffect(() => {
+    pausedRef.current = paused;
+  }, [paused]);
+  // Yanına gelinen durak ve şimdiki durağa en çok ne kadar yaklaşıldığı (lib/arrival).
+  const [beside, setBeside] = useState<string | null>(null);
+  const closest = useRef<{ id: string; d: number }>({ id: '', d: Infinity });
   const compassState = device.status === 'on' ? 'on' : 'off';
   const [error, setError] = useState<string | null>(null);
   const toldStory = useRef(new Set<string>());
@@ -146,30 +153,63 @@ export default function WalkScreen() {
   useEffect(() => {
     stopsRef.current = stops;
   }, [stops]);
-  // Demoda "Geç"ten sonra yürüyüşçü DEMO_SKIP_HOLD_MS bekler, sonra durağa yürür; yanına gelince
-  // "Vardınız" ve anlatım birlikte başlar.
-  const holdUntil = useRef(0);
   // Duyurusu yapılan son durağın sırası.
   const announced = useRef(0);
 
-  // Elle "Geç": demoda sanal yürüyüş anında sıradaki durağın DEMO_SKIP_M yakınına ışınlanır,
-  // anlatım birkaç saniye sonra başlar.
+  // Demo akışı: durağa yürü → DEMO_STORY_M'de anlatım başlar, yürüyüş durağa kadar sürer →
+  // durakta anlatım bitene kadar bekle → sıradaki durağı duyur ve "Geç"e basılana kadar bekle.
+  /** Sanal yürüyüşün çizgisi ve çizgi üzerinde gidilen yol (m); "Geç" ışınlarken buradan okur. */
+  const demoWalk = useRef<DemoWalk | null>(null);
+  /** Sıradaki durak duyuruldu, yürüyüşçü "Geç"i bekliyor. */
+  const demoHold = useRef(false);
+  /** Anlatımı biten ve yürüyüşçünün vardığı son durak. İkisi de aynı durak olunca sıradakine geçilir. */
+  const storyDoneFor = useRef('');
+  const atStopFor = useRef('');
+  const demoAdvance = useCallback(() => {
+    stopNarration();
+    storyEnded();
+    demoHold.current = true;
+    const n = indexRef.current + 1;
+    indexRef.current = n;
+    setIndex(n);
+  }, [storyEnded]);
+  const tryDemoAdvance = useCallback(() => {
+    const id = stopsRef.current[indexRef.current]?.poi.id;
+    if (!demoRef.current || demoHold.current || !id) return;
+    if (storyDoneFor.current === id && atStopFor.current === id) demoAdvance();
+  }, [demoAdvance]);
+
+  // Elle "Geç". Gerçek yürüyüşte durak atlanır. Demoda akışı bir adım ilerletir: yürürken ya da
+  // beklerken durağın DEMO_SKIP_M yakınına ışınlanır; anlatım sürerken anlatımı bitirir.
   const skip = useCallback(() => {
     stopNarration();
     storyEnded();
-    const nextIndex = indexRef.current + 1;
-    const nextPoi = stopsRef.current[nextIndex]?.poi;
-    if (demoRef.current && nextPoi) {
-      const here = latest.current.pos;
-      const from = here ? bearing(nextPoi, here) : 200;
-      setPos(destination(nextPoi, from, DEMO_SKIP_M));
-      holdUntil.current = Date.now() + DEMO_SKIP_HOLD_MS;
-      // "Sıradaki durağımız" duyurusu çalmasın: birkaç saniye sonra hikâye başlayacak.
-      announced.current = nextIndex;
+    const i = indexRef.current;
+    const poi = stopsRef.current[i]?.poi;
+    if (!demoRef.current || !poi) {
+      indexRef.current = i + 1;
+      setIndex(i + 1);
+      return;
     }
-    indexRef.current = nextIndex;
-    setIndex(nextIndex);
-  }, [storyEnded]);
+    const w = demoWalk.current?.index === i ? demoWalk.current : null;
+    if (toldStory.current.has(poi.id)) {
+      // Anlatım başlamıştı: durağa var, sıradakini duyur ve bekle.
+      if (w) {
+        w.along = w.total;
+        setPos(pointAt(w, w.along).pos);
+      }
+      demoAdvance();
+      return;
+    }
+    demoHold.current = false;
+    if (w && w.total > 0) {
+      w.along = Math.max(w.along, w.total - DEMO_SKIP_M);
+      setPos(pointAt(w, w.along).pos);
+    } else {
+      const here = latest.current.pos;
+      setPos(destination(poi, here ? bearing(poi, here) : 200, DEMO_SKIP_M));
+    }
+  }, [storyEnded, demoAdvance]);
 
   // Konum izleme
   useEffect(() => {
@@ -379,7 +419,7 @@ export default function WalkScreen() {
   }, [pos, index, remaining, demo, stops, target, startPoint]);
 
   // Demo yürüyüşü: saniyede bir, rota boyunca DEMO_SPEED m ilerler; yön bulunduğu parçanın yönü.
-  // Durağa varınca anlatım bitene kadar bekler, sonra sıradaki durağa geçer.
+  // Durağa varınca anlatım bitene kadar bekler, sonra sıradaki durak duyurulur ve "Geç" beklenir.
   const demoLine = useMemo<Coordinate[] | null>(
     () =>
       legRoute?.line ??
@@ -414,38 +454,49 @@ export default function WalkScreen() {
     }
     // Duraklar arasını yürüyerek bekletme: durağa DEMO_START_M'den uzaksan oraya atla.
     along = Math.max(along, total - DEMO_START_M);
-    let waited = 0;
+    const w: DemoWalk = { index, pts, cum, total, along };
+    demoWalk.current = w;
+    const stopId = target?.id ?? '';
     const id = setInterval(() => {
-      if (along >= total) {
-        // Varıldı: anlatım sürüyorsa bekle, bittikten 3 sn sonra sıradaki durak.
-        isNarrating().then((speaking) => {
-          waited = speaking ? 0 : waited + 1;
-          if (waited === 3) next();
-        });
+      if (demoHold.current || pausedRef.current) return;
+      if (w.along >= total) {
+        // Rota kapıdan uzakta bitiyorsa (büyük yapı) varış kendiliğinden tetiklenmez: burada tetikle.
+        setBeside(stopId);
+        // Varıldı: anlatım bitince (ya da bitmişse) sıradaki durak duyurulur.
+        atStopFor.current = stopId;
+        tryDemoAdvance();
         return;
       }
-      if (Date.now() < holdUntil.current) return;
-      along = Math.min(total, along + DEMO_SPEED);
-      let i = 1;
-      while (i < pts.length - 1 && cum[i] < along) i++;
-      const seg = cum[i] - cum[i - 1];
-      const f = seg > 0 ? (along - cum[i - 1]) / seg : 1;
-      const a = pts[i - 1];
-      const b = pts[i];
-      setPos({ lat: a.lat + (b.lat - a.lat) * f, lng: a.lng + (b.lng - a.lng) * f });
-      if (seg > 0.5) setHeading(bearing(a, b));
+      w.along = Math.min(total, w.along + DEMO_SPEED);
+      const p = pointAt(w, w.along);
+      setPos(p.pos);
+      if (p.heading !== null) setHeading(p.heading);
     }, 1000);
-    return () => clearInterval(id);
-  }, [demo, demoLine, next, index]);
+    return () => {
+      clearInterval(id);
+      if (demoWalk.current === w) demoWalk.current = null;
+    };
+  }, [demo, demoLine, index, target?.id, tryDemoAdvance]);
 
   const toggleDemo = () => {
+    demoHold.current = false;
     if (demo) {
       // Demo durunca süren anlatım ya da duyuru da sussun.
       stopNarration();
+      storyEnded();
       setDemo(false);
       return;
     }
     if (!target) return;
+    // Bu durak baştan: anlatımı yeniden çalar; önceki turdan kalan yakınlık bilgisi silinir
+    // (yoksa 300 m uzaktan "Vardınız" yazar).
+    storyDoneFor.current = '';
+    atStopFor.current = '';
+    toldStory.current.delete(target.id);
+    closest.current = { id: '', d: Infinity };
+    setBeside(null);
+    setClosedStory(null);
+    setPaused(false);
     // Durağa uzaksan (ya da konum yoksa) yürüyüş durağın 300 m uzağından başlar.
     const here = pos && distance(pos, target) <= DEMO_START_M ? pos : null;
     if (!here) {
@@ -486,21 +537,24 @@ export default function WalkScreen() {
   }, [compassState, pos]);
 
   // Hikâye: durağa yaklaşırken değil, yanına gelince (lib/arrival).
-  const [beside, setBeside] = useState<string | null>(null);
-  const closest = useRef<{ id: string; d: number }>({ id: '', d: Infinity });
   useEffect(() => {
     if (!target || !pos) return;
     const d = distance(pos, target);
     const before = closest.current.id === target.id ? closest.current.d : Infinity;
     closest.current = { id: target.id, d: Math.min(before, d) };
-    if (besideStop(pos, target, legRoute?.line ?? null, closest.current.d)) setBeside(target.id);
-  }, [pos, target, legRoute]);
+    // Demoda anlatım biraz erken başlar, yürüyüş sürerken anlatılır.
+    if (besideStop(pos, target, legRoute?.line ?? null, closest.current.d) || (demo && d <= DEMO_STORY_M)) {
+      setBeside(target.id);
+    }
+  }, [pos, target, legRoute, demo]);
   const arrived = !!target && beside === target.id;
   const playStory = useCallback(
     (poi: Poi, text: string, audio?: string) => {
       // Anlatım boyunca kart durağı yakından gösterir.
       if (compass.connected) compass.sendStory(true).catch(() => undefined);
       setTalk('playing');
+      // Baştan çalınan hikâye yeniden "bitmedi" sayılır: demo yarıda geçmesin.
+      if (storyDoneFor.current === poi.id) storyDoneFor.current = '';
       narrate({
         audio,
         text,
@@ -508,12 +562,14 @@ export default function WalkScreen() {
         onDone: () => {
           logCompass('info', `anlatım bitti: ${poi.name[lang]}`);
           storyEnded();
+          storyDoneFor.current = poi.id;
+          tryDemoAdvance();
         },
       }).then((kind) =>
         logCompass('info', `varış: ${poi.name[lang]}, anlatım başladı (${kind === 'audio' ? 'kayıtlı ses' : 'cihaz sesi'})`),
       );
     },
-    [lang, profile.lang, storyEnded],
+    [lang, profile.lang, storyEnded, tryDemoAdvance],
   );
   useEffect(() => {
     if (!target || paused) return;
@@ -523,7 +579,8 @@ export default function WalkScreen() {
       // Mevsimlik, samimi anlatım; yapının sağda mı solda mı kaldığı yürüme yönüne göre.
       // Rota hazırlanırken indirilen ses (OpenRouter ses modeli) varsa o çalar; yoksa cihaz sesi.
       const text = storyFor(target, lang, { from: latest.current.pos, walkHeading: latest.current.heading });
-      setTold((cur) => [...cur, { id: target.id, text }]);
+      // Demo yeniden başlatılınca aynı durak tekrar anlatılır: gün özetinde iki kez sayılmasın.
+      setTold((cur) => [...cur.filter((x) => x.id !== target.id), { id: target.id, text }]);
       playStory(target, text, stops[index]?.audio);
     }
   }, [arrived, target, lang, paused, stops, index, playStory]);
@@ -724,7 +781,8 @@ export default function WalkScreen() {
           playing={talk === 'playing'}
           last={last}
           onToggle={toggleStory}
-          onNext={next}
+          // Demoda da sıradaki durak duyurulur ve "Geç" beklenir (bkz. demo akışı).
+          onNext={demo ? skip : next}
           onClose={() => setClosedStory(target.id)}
           onSofra={() => router.push('/sofra')}
         />
@@ -784,13 +842,24 @@ const DEMO_START_M = 300;
 const WALKING_MPS = 0.7;
 /** Durunca yön bu kadar süre sonra yeniden pusulaya geçer (ms). */
 const COURSE_HOLD_MS = 3000;
-/**
- * Demoda elle "Geç"e basınca sanal yürüyüş sıradaki durağın bu kadar uzağına ışınlanır (metre).
- * BESIDE_M'den biraz fazla: "Vardınız" hemen değil, birkaç adım sonra gelsin.
- */
-const DEMO_SKIP_M = BESIDE_M + 5;
-/** Demoda "Geç"ten sonra yürüyüşçü bu kadar bekler, sonra yürür (ms); 5 m de ~2 sn: toplam ~4 sn. */
-const DEMO_SKIP_HOLD_MS = 2000;
+/** Demoda "Geç"e basınca sanal yürüyüş durağa (rota boyunca) bu kadar kala ışınlanır (metre). */
+const DEMO_SKIP_M = 50;
+/** Demoda anlatım durağa bu kadar kala başlar (metre); yürüyüş anlatırken durağa kadar sürer. */
+const DEMO_STORY_M = 30;
+
+/** Demo yürüyüşünün çizgisi: köşeler, başlangıçtan her köşeye uzaklık (m), toplam ve gidilen yol. */
+type DemoWalk = { index: number; pts: LatLng[]; cum: number[]; total: number; along: number };
+/** Çizgide başlangıçtan `along` metre ötedeki nokta ve o parçanın yönü (parça çok kısaysa yok). */
+function pointAt(w: DemoWalk, along: number): { pos: LatLng; heading: number | null } {
+  const { pts, cum } = w;
+  let i = 1;
+  while (i < pts.length - 1 && cum[i] < along) i++;
+  const seg = cum[i] - cum[i - 1];
+  const f = seg > 0 ? Math.min(1, (along - cum[i - 1]) / seg) : 1;
+  const a = pts[i - 1];
+  const b = pts[i];
+  return { pos: { lat: a.lat + (b.lat - a.lat) * f, lng: a.lng + (b.lng - a.lng) * f }, heading: seg > 0.5 ? bearing(a, b) : null };
+}
 
 /**
  * Rotanın geride kalan kısmını at: konuma en yakın köşeden sonrasını al, başa konumu koy.
