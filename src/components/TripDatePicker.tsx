@@ -217,15 +217,15 @@ function sameDay(a: Date | null, b: Date | null): boolean {
   return !!a && !!b && a.getTime() === b.getTime();
 }
 
-/** Ayın hücreleri: Pazartesi hizalı, boşluklar null. */
-function monthCells(year: number, month: number): (Date | null)[] {
+/** Ayın haftaları: Pazartesi hizalı, boşluklar null. */
+function monthWeeks(year: number, month: number): (Date | null)[][] {
   const first = new Date(year, month, 1);
   const lead = (first.getDay() + 6) % 7;
   const count = new Date(year, month + 1, 0).getDate();
   const cells: (Date | null)[] = Array.from({ length: lead }, () => null);
   for (let d = 1; d <= count; d++) cells.push(new Date(year, month, d));
   while (cells.length % 7) cells.push(null);
-  return cells;
+  return Array.from({ length: cells.length / 7 }, (_, i) => cells.slice(i * 7, i * 7 + 7));
 }
 
 export function formatTripRange(arrival: string, days: number, lang: Lang): string {
@@ -303,6 +303,19 @@ export function tripFromRange({ start, end }: TripRange): { arrival: string; day
   return { arrival: toYmd(start), days: end ? diffDays(start, end) + 1 : 1 };
 }
 
+/** Kısa yollar: bugün, yarın ya da bu hafta sonu (pazar günüyse yalnızca bugün). */
+export function shortcutRange(kind: 'today' | 'tomorrow' | 'weekend'): TripRange {
+  const today = startOfToday();
+  if (kind === 'today') return { start: today, end: today };
+  if (kind === 'tomorrow') return { start: addDays(today, 1), end: addDays(today, 1) };
+  if (today.getDay() === 0) return { start: today, end: today };
+  const saturday = addDays(today, 6 - today.getDay());
+  return { start: saturday, end: addDays(saturday, 1) };
+}
+
+/** Yolculuğun ilk gününe kalan gün; başladıysa 0 ya da eksi. */
+export const daysUntil = (arrival: string): number => diffDays(startOfToday(), parseYmd(arrival));
+
 /* ---------- takvim (satır içi, kontrollü) ---------- */
 
 export function TripCalendar({
@@ -321,7 +334,7 @@ export function TripCalendar({
   const [cursor, setCursor] = useState({ y: anchor.getFullYear(), m: anchor.getMonth() });
 
   const picking: 'start' | 'end' = start && !end ? 'end' : 'start';
-  const cells = useMemo(() => monthCells(cursor.y, cursor.m), [cursor]);
+  const weeks = useMemo(() => monthWeeks(cursor.y, cursor.m), [cursor]);
   const canGoBack = cursor.y > today.getFullYear() || (cursor.y === today.getFullYear() && cursor.m > today.getMonth());
 
   const shiftMonth = (delta: number) =>
@@ -375,15 +388,16 @@ export function TripCalendar({
         ))}
       </View>
 
-      <View style={styles.grid}>
-        {cells.map((d, i) => {
-          if (!d) return <View key={`e${i}`} style={styles.cell} />;
+      <View>
+        {weeks.map((week, row) => (
+          <View key={row} style={styles.week}>
+        {week.map((d, col) => {
+          if (!d) return <View key={`e${col}`} style={styles.cell} />;
           const disabled = isDisabled(d);
           const isStart = sameDay(d, start);
           const isEnd = sameDay(d, end);
           const inRange = !!start && !!end && d > start && d < end;
           const hasRange = !!start && !!end && !sameDay(start, end);
-          const col = i % 7;
           return (
             <View key={d.getTime()} style={styles.cell}>
               {/* aralık bandı */}
@@ -424,6 +438,8 @@ export function TripCalendar({
             </View>
           );
         })}
+          </View>
+        ))}
       </View>
 
       <View style={styles.dots}>
@@ -489,14 +505,12 @@ function NavButton({ label, onPress, disabled }: { label: string; onPress: () =>
   );
 }
 
-const CELL = `${100 / 7}%` as const;
-
 const styles = StyleSheet.create({
   field: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    backgroundColor: '#fff',
+    backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: 12,
@@ -536,17 +550,17 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     borderWidth: 1,
     borderColor: colors.line,
-    backgroundColor: '#fff',
+    backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
   navText: { fontSize: 20, color: colors.ink, marginTop: -2 },
 
   week: { flexDirection: 'row' },
-  weekday: { width: CELL, textAlign: 'center', fontSize: 12, fontWeight: '600', color: colors.muted },
+  weekday: { flex: 1, textAlign: 'center', fontSize: 12, fontWeight: '600', color: colors.muted },
 
-  grid: { flexDirection: 'row', flexWrap: 'wrap' },
-  cell: { width: CELL, height: 44, alignItems: 'center', justifyContent: 'center' },
+  // Eşit bölünür: yüzdeli genişlik bazı ekranlarda yuvarlanıp yedinci günü alt satıra atıyordu.
+  cell: { flex: 1, height: 44, alignItems: 'center', justifyContent: 'center' },
   band: { position: 'absolute', top: 4, bottom: 4, left: 0, right: 0, backgroundColor: colors.accentSoft },
   bandStart: { left: '50%' },
   bandEnd: { right: '50%' },

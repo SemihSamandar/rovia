@@ -1,108 +1,84 @@
-import { Image, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Redirect } from 'expo-router';
+import { useState } from 'react';
+import { Image, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Marquee } from '../components/Marquee';
+import { Icon } from '../components/Icon';
+import { LanguageSheet } from '../components/LanguageSheet';
+import { Pressable } from '../components/Pressable';
 import { SignInButtons } from '../components/SignInButtons';
-import { BRAND_FONT, colors } from '../components/ui';
-import { PHOTOS_BOTTOM, PHOTOS_TOP, type Photo } from '../data/photos';
+import { FLOATING, Heading, SERIF, colors } from '../components/ui';
+import { WELCOME_PHOTO } from '../data/visuals';
+import { LANGUAGES } from '../i18n/langs';
 import { useApp } from '../state/AppState';
+import { useAuth } from '../state/Auth';
 
-// Mozaik: üç sütun, ortadaki ters yönde ve her biri farklı hızda akar.
-const ALL_PHOTOS = [...PHOTOS_TOP, ...PHOTOS_BOTTOM];
-const COLUMNS: { photos: Photo[]; speed: number; reverse?: boolean }[] = [
-  { photos: ALL_PHOTOS.filter((_, i) => i % 3 === 0), speed: 18 },
-  { photos: ALL_PHOTOS.filter((_, i) => i % 3 === 1), speed: 14, reverse: true },
-  { photos: ALL_PHOTOS.filter((_, i) => i % 3 === 2), speed: 22 },
-];
-const GAP = 10;
-const TILT = '-7deg';
-// Eğik sütunlar ekran kenarında boşluk bırakmasın diye iki yandan taşar.
-const BLEED = 36;
+/** İlk ekran. Girişliyse beklemeden geçer: onaylı rota varsa Bugün, yoksa seyahat adımları. */
+export default function IndexScreen() {
+  const { plan } = useApp();
+  const { session } = useAuth();
+  if (session) return <Redirect href={plan.some((d) => d.approved) ? '/today' : '/trip/dates'} />;
+  return <Welcome />;
+}
 
-/**
- * Açılış ekranı (mozaik): üstte eğik, zıt yönlerde akan fotoğraf sütunları
- * aşağıda zemin rengine doğru erir; altta logo, slogan ve giriş yöntemleri.
- */
-export default function OnboardingScreen() {
-  const { t } = useApp();
-  const { width } = useWindowDimensions();
+/** Açılış: tek fotoğraf, altında marka, söz ve giriş yöntemleri. Dil telefondan gelir, köşeden değişir. */
+function Welcome() {
+  const { t, profile } = useApp();
   const insets = useSafeAreaInsets();
-  const colWidth = (width + BLEED * 2 - GAP * 2) / 3;
+  const [langOpen, setLangOpen] = useState(false);
 
   return (
     <View style={styles.root}>
-      {/* Akan fotoğraf sütunları */}
-      <View style={styles.mosaic} pointerEvents="none">
-        <View style={styles.columns}>
-          {COLUMNS.map((c, i) => (
-            <Marquee key={i} vertical speed={c.speed} reverse={c.reverse} style={{ width: colWidth, height: '100%' }}>
-              {c.photos.map((p) => (
-                <Image
-                  key={p.key}
-                  source={p.source}
-                  style={[styles.photo, { height: colWidth * 1.3 }]}
-                  accessibilityLabel={p.label}
-                />
-              ))}
-            </Marquee>
-          ))}
-        </View>
-        {/* Zemine doğru eriyen geçiş */}
-        <View style={styles.fade} />
+      <View style={styles.photoFrame}>
+        <Image source={WELCOME_PHOTO} style={styles.photo} resizeMode="cover" fadeDuration={0} accessible={false} />
       </View>
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t.changeLang}
+        onPress={() => setLangOpen(true)}
+        style={({ pressed }) => [styles.lang, FLOATING, { top: insets.top + 8 }, pressed && { opacity: 0.7 }]}
+      >
+        <Icon name="globe" size={20} color={colors.ink} />
+        <Text style={styles.langText}>{LANGUAGES.find((l) => l.code === profile.lang)?.label}</Text>
+      </Pressable>
 
       <View style={[styles.bottom, { paddingBottom: insets.bottom + 12 }]}>
         <Text style={styles.logo}>ROVIA</Text>
-        <Text style={styles.tagline}>{t.onb2Title}</Text>
-
-        <View style={styles.footer}>
-          <SignInButtons />
-        </View>
+        <Heading style={styles.tagline}>{t.onb2Title}</Heading>
+        <Text style={styles.body}>{t.onb2Body}</Text>
+        <SignInButtons />
       </View>
+
+      <LanguageSheet visible={langOpen} onClose={() => setLangOpen(false)} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg, overflow: 'hidden' },
-  // Alt bloğun üstünde kalan tüm alanı doldurur; taşan sütunlar burada kırpılır.
-  mosaic: { flex: 1, overflow: 'hidden' },
-  columns: {
+  root: { flex: 1, backgroundColor: colors.bg },
+  // Fotoğraf alt bloğun altına 28 taşar: yuvarlak köşelerin arkasında zemin görünmesin.
+  photoFrame: { flex: 1, marginBottom: -28, overflow: 'hidden' },
+  photo: { width: '100%', height: '100%' },
+  lang: {
     position: 'absolute',
-    top: -80,
-    bottom: -80,
-    left: -BLEED,
-    right: -BLEED,
+    right: 16,
+    height: 44,
+    paddingHorizontal: 14,
+    borderRadius: 22,
     flexDirection: 'row',
-    gap: GAP,
-    transform: [{ rotate: TILT }],
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: colors.surface,
   },
-  photo: { width: '100%', marginBottom: GAP, borderRadius: 18, backgroundColor: colors.accentSoft },
-  fade: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: '42%',
-    // Alt kenarda tam zemin rengi: fotoğraflarla logo arasında sert çizgi kalmaz.
-    backgroundImage: `linear-gradient(to bottom, rgba(251,246,238,0) 0%, rgba(251,246,238,0.85) 60%, ${colors.bg} 92%)`,
-  },
-  bottom: { backgroundColor: colors.bg },
-  logo: {
+  langText: { fontSize: 15, fontWeight: '600', color: colors.ink },
+  bottom: {
     paddingHorizontal: 24,
-    fontFamily: BRAND_FONT,
-    fontSize: 46,
-    fontWeight: '700',
-    letterSpacing: 5,
-    color: colors.accent,
+    paddingTop: 28,
+    backgroundColor: colors.bg,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
   },
-  tagline: {
-    paddingHorizontal: 24,
-    marginTop: 4,
-    fontFamily: BRAND_FONT,
-    fontStyle: 'italic',
-    fontSize: 21,
-    lineHeight: 28,
-    color: colors.ink,
-  },
-  footer: { paddingHorizontal: 20, paddingTop: 22 },
+  logo: { fontFamily: SERIF, fontSize: 18, letterSpacing: 4, color: colors.accent },
+  tagline: { marginTop: 10, fontSize: 34, lineHeight: 42 },
+  body: { marginTop: 10, marginBottom: 24, fontSize: 16, lineHeight: 23, color: colors.muted },
 });

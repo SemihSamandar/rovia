@@ -1,8 +1,9 @@
 import type { Lang } from '../lib/types';
+import { SCREENS, type ScreenStrings } from './screens';
 import { ar, de, es, fr, it, ru } from './strings.more';
 
 const tr = {
-  tagline: 'Başını kaldır. Şehri keşfet.',
+  tagline: 'Başınızı kaldırın. Şehri keşfedin.',
   chooseLang: 'Dilinizi seçin',
   back: 'Geri',
   nextStep: 'İleri',
@@ -15,10 +16,10 @@ const tr = {
   planFailed: 'Bu bölge için rota hazırlanamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.',
   areaTitle: 'Keşfe nereden başlıyoruz?',
   areaHint: 'Haritaya dokunarak kaldığınız yeri işaretleyin; rotanız her gün buradan başlar.',
-  staySearch: 'Otel, adres ya da semt ara',
+  staySearch: 'Otel, adres ya da semt arayın',
   noResults: 'Sonuç bulunamadı',
-  useMyLocation: 'Konumunu kullan',
-  myLocationFailed: 'Konumun alınamadı. Yeniden dene ya da yeri ara.',
+  useMyLocation: 'Konumumu kullan',
+  myLocationFailed: 'Konumunuz alınamadı. Yeniden deneyin ya da yeri arayın.',
   aiWorking: 'Yapay zekâ rotanızı hazırlıyor…',
   cookingTitle: 'Kültür sofranız hazırlanıyor',
   cookingSteps: ['Semtinizin sokakları taranıyor…', 'İlgi alanlarınıza göre duraklar seçiliyor…', 'Öğle için bir esnaf sofrası aranıyor…', 'Günleriniz yürüme mesafesine göre diziliyor…'],
@@ -88,8 +89,8 @@ const en: Strings = {
   useMyLocation: 'Use my location',
   myLocationFailed: 'Couldn\'t get your location. Try again or search for the place.',
   aiWorking: 'AI is building your route…',
-  cookingTitle: 'Kültür sofranız hazırlanıyor',
-  cookingSteps: ['Semtinizin sokakları taranıyor…', 'İlgi alanlarınıza göre duraklar seçiliyor…', 'Öğle için bir esnaf sofrası aranıyor…', 'Günleriniz yürüme mesafesine göre diziliyor…'],
+  cookingTitle: 'Your route is being prepared',
+  cookingSteps: ['Exploring the streets around you…', 'Picking stops that match your interests…', 'Looking for a local place for lunch…', 'Arranging your days by walking distance…'],
   planTitle: 'Suggested route',
   planNote: 'This is only a suggestion. Nothing is booked or paid without your approval.',
   day: 'Day',
@@ -135,5 +136,14 @@ const en: Strings = {
   signOut: 'Sign out',
 };
 
-export const STRINGS: Record<Lang, Strings> = { tr, en, de, fr, es, it, ru, ar };
+export const STRINGS: Record<Lang, Strings & ScreenStrings> = {
+  tr: { ...tr, ...SCREENS.tr },
+  en: { ...en, ...SCREENS.en },
+  de: { ...de, ...SCREENS.de },
+  fr: { ...fr, ...SCREENS.fr },
+  es: { ...es, ...SCREENS.es },
+  it: { ...it, ...SCREENS.it },
+  ru: { ...ru, ...SCREENS.ru },
+  ar: { ...ar, ...SCREENS.ar },
+};
 

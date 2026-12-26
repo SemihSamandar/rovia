@@ -63,14 +63,16 @@ export function nextManeuver(route: WalkingRoute | null, indices: number[], pos:
     const at = indices[k];
     if (at <= near) continue;
 
-    let d = distance(pos, ll(line[Math.min(near + 1, line.length - 1)]));
-    for (let i = near + 1; i < at; i++) d += distance(ll(line[i]), ll(line[i + 1]));
+    // Adımın noktası manevranın köşesidir, varış yeri değil: son adım düz gidiyorsa varışa,
+    // yani çizginin sonuna kadar olan yol gösterilir; dönüyorsa önce dönüşün kendisi.
+    const end = line.length - 1;
+    const turn = at >= end ? Turn.Arrive : classifyTurn(bearing(ll(line[at - 1]), ll(line[at])), bearing(ll(line[at]), ll(line[at + 1])));
+    const arriving = turn === Turn.Arrive || (k === steps.length - 1 && turn === Turn.Straight);
+    const to = arriving ? end : at;
 
-    const last = at >= line.length - 1 || k === steps.length - 1;
-    const turn = last
-      ? Turn.Arrive
-      : classifyTurn(bearing(ll(line[at - 1]), ll(line[at])), bearing(ll(line[at]), ll(line[at + 1])));
-    return { turn, distance: d, instruction: steps[k].instruction, key: `${at}` };
+    let d = distance(pos, ll(line[Math.min(near + 1, end)]));
+    for (let i = near + 1; i < to; i++) d += distance(ll(line[i]), ll(line[i + 1]));
+    return { turn: arriving ? Turn.Arrive : turn, distance: d, instruction: steps[k].instruction, key: `${to}` };
   }
   return { turn: Turn.Arrive, distance: toStop, instruction: null, key: 'arrive' };
 }

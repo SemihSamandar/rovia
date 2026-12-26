@@ -1,5 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { getLocales } from 'expo-localization';
+import { LANG_CODES } from '../i18n/langs';
 import { STRINGS } from '../i18n/strings';
 import type { MapLight } from '../lib/compass';
 import type { DayPlan, Lang, Profile } from '../lib/types';
@@ -10,17 +12,25 @@ interface Persisted {
   profile: Profile;
   plan: DayPlan[];
   /**
-   * Dili hangi girişte onayladı (Firebase uid). Her yeni girişten sonra dil
-   * listesi bir kez gösterilir; çıkışta sıfırlanır, uygulama yeniden
-   * açıldığında aynı oturum için tekrar sorulmaz.
+   * Dili kullanıcı bu telefonda kendisi mi seçti? Seçmediyse telefonun dili geçerlidir ve
+   * girişte hesapta kayıtlı dil varsa ona geçilir (bkz. useLangSync).
    */
-  langConfirmedFor: string | null;
+  langPicked: boolean;
   /** Kart haritasının ışığı: saate göre, gündüz ya da gece. */
   mapLight: MapLight;
 }
 
+/** Telefonun dillerinden uygulamada olan ilki; hiçbiri yoksa İngilizce. */
+function phoneLang(): Lang {
+  for (const { languageCode } of getLocales()) {
+    const hit = LANG_CODES.find((l) => l === languageCode);
+    if (hit) return hit;
+  }
+  return 'en';
+}
+
 const defaultProfile: Profile = {
-  lang: 'tr',
+  lang: phoneLang(),
   arrival: new Date().toISOString().slice(0, 10),
   days: 1,
   stayArea: 'sultanahmet',
@@ -30,16 +40,15 @@ const defaultProfile: Profile = {
 interface Ctx extends Persisted {
   ready: boolean;
   t: (typeof STRINGS)[Lang];
-  /** Yalnızca arayüz dilini değiştirir (ör. tanıtım ekranındaki TR/EN). */
+  /** Hesaptan gelen dil: kullanıcının bu telefondaki seçimi sayılmaz. */
   setLang: (l: Lang) => void;
-  /** Dil ekranındaki onay: dil kaydedilir, bu oturumda bir daha sorulmaz. */
-  confirmLang: (l: Lang, uid: string) => void;
-  /** Çıkışta çağrılır: bir sonraki girişte dil listesi yine gösterilir. */
-  resetLangConfirm: () => void;
+  /** Kullanıcının kendi seçtiği dil. */
+  pickLang: (l: Lang) => void;
   setProfile: (p: Profile) => void;
   setPlan: (p: DayPlan[]) => void;
   setMapLight: (l: MapLight) => void;
-  approveDay: (day: number) => void;
+  /** Bütün günler onaylanır; bundan sonra ana ekran Bugün olur. */
+  approvePlan: () => void;
 }
 
 const AppContext = createContext<Ctx | null>(null);
@@ -49,7 +58,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<Persisted>({
     profile: defaultProfile,
     plan: [],
-    langConfirmedFor: null,
+    langPicked: false,
     mapLight: 'auto',
   });
 
@@ -57,11 +66,18 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     AsyncStorage.getItem(KEY)
       .then((raw) => {
         if (!raw) return;
-        const saved = JSON.parse(raw) as Partial<Persisted>;
+        // langConfirmedFor: önceki sürümde dil ekranında onaylayan kullanıcı.
+        const saved = JSON.parse(raw) as Partial<Persisted> & { langConfirmedFor?: string | null };
+        const oldPick = saved.langPicked === undefined;
         setState((s) => ({
-          profile: { ...s.profile, ...saved.profile },
+          profile: {
+            ...s.profile,
+            ...saved.profile,
+            // Eski sürüm dili sormadan Türkçe başlatıyordu: onaylanmadıysa telefonun dili geçerli.
+            ...(oldPick && !saved.langConfirmedFor && { lang: s.profile.lang }),
+          },
           plan: saved.plan ?? [],
-          langConfirmedFor: saved.langConfirmedFor ?? null,
+          langPicked: saved.langPicked ?? !!saved.langConfirmedFor,
           mapLight: saved.mapLight === 'day' || saved.mapLight === 'night' ? saved.mapLight : 'auto',
         }));
       })
@@ -79,13 +95,11 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       ready,
       t: STRINGS[state.profile.lang],
       setLang: (lang) => setState((s) => ({ ...s, profile: { ...s.profile, lang } })),
-      confirmLang: (lang, uid) => setState((s) => ({ ...s, langConfirmedFor: uid, profile: { ...s.profile, lang } })),
-      resetLangConfirm: () => setState((s) => ({ ...s, langConfirmedFor: null })),
+      pickLang: (lang) => setState((s) => ({ ...s, langPicked: true, profile: { ...s.profile, lang } })),
       setProfile: (profile) => setState((s) => ({ ...s, profile })),
       setPlan: (plan) => setState((s) => ({ ...s, plan })),
       setMapLight: (mapLight) => setState((s) => ({ ...s, mapLight })),
-      approveDay: (day) =>
-        setState((s) => ({ ...s, plan: s.plan.map((d) => (d.day === day ? { ...d, approved: true } : d)) })),
+      approvePlan: () => setState((s) => ({ ...s, plan: s.plan.map((d) => ({ ...d, approved: true })) })),
     }),
     [state, ready],
   );

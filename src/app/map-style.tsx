@@ -39,7 +39,7 @@ export default function MapStyleScreen() {
 const TEXT: Record<'title' | 'lead' | 'button' | 'done' | 'lightHint', Record<'tr' | 'en', string>> = {
   title: { tr: 'Kart haritası', en: 'Card map' },
   lead: {
-    tr: 'Pusula, İstanbul’un maketini çizer. Sen hep ekranın aynı noktasındasın, rota hep görünür.',
+    tr: 'Pusula, İstanbul’un maketini çizer. Siz hep ekranın aynı noktasındasınız, rota hep görünür.',
     en: 'The compass draws a model of Istanbul. You are always at the same spot, and the route is always visible.',
   },
   button: {
@@ -58,7 +58,7 @@ const FRAMES: { image: number; name: Record<'tr' | 'en', string>; about: Record<
     image: require('../../assets/map-walk.png'),
     name: { tr: 'Yürüyüş', en: 'Walking' },
     about: {
-      tr: 'Gidiş yönün yukarıda. Dönüş üstte, durak ve kalan yol altta.',
+      tr: 'Gidiş yönünüz yukarıda. Dönüş üstte, durak ve kalan yol altta.',
       en: 'Your way ahead is up. The next turn is at the top, the stop and distance below.',
     },
   },
@@ -75,19 +75,17 @@ const FRAMES: { image: number; name: Record<'tr' | 'en', string>; about: Record<
 ];
 
 const styles = StyleSheet.create({
-  scroll: { gap: 16, paddingBottom: 32 },
+  scroll: { gap: 16, paddingTop: 8, paddingBottom: 32 },
   card: {
     flexDirection: 'row',
     gap: 14,
     alignItems: 'center',
-    backgroundColor: '#fff',
+    backgroundColor: colors.surface,
     borderRadius: 20,
-    borderWidth: 2,
-    borderColor: colors.line,
     padding: 12,
   },
   preview: { width: 112, height: 112, borderRadius: 56, backgroundColor: '#0D1B2A' },
   body: { flex: 1, gap: 6 },
-  name: { fontSize: 19, fontWeight: '700', color: colors.ink, flexShrink: 1 },
+  name: { fontSize: 18, fontWeight: '600', color: colors.ink, flexShrink: 1 },
   about: { fontSize: 14, lineHeight: 20, color: colors.muted },
 });

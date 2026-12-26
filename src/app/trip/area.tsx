@@ -6,6 +6,7 @@ import MapView, { Marker, type LatLng as MapLatLng } from 'react-native-maps';
 import { resolvePlace, searchPlaces, suggestPlaces, type Coordinate } from '../../../modules/rovia-directions';
 import { PlanningOverlay } from '../../components/PlanningOverlay';
 import { Pressable } from '../../components/Pressable';
+import { Icon } from '../../components/Icon';
 import { StepScreen, TRIP_STEPS } from '../../components/StepScreen';
 import { colors } from '../../components/ui';
 import { findArea, nearestArea } from '../../data/areas';
@@ -228,7 +229,7 @@ export default function TripAreaStep() {
       fill
     >
       <View style={styles.search}>
-        <Text style={styles.searchIcon}>⌕</Text>
+        <Icon name="search" size={20} color={colors.muted} />
         <TextInput
           ref={inputRef}
           value={query}
@@ -245,8 +246,14 @@ export default function TripAreaStep() {
         {searching || locating ? (
           <ActivityIndicator color={colors.muted} />
         ) : query ? (
-          <Pressable accessibilityRole="button" hitSlop={10} onPress={clearSearch}>
-            {({ pressed }) => <Text style={[styles.clear, pressed && { opacity: 0.5 }]}>✕</Text>}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t.close}
+            hitSlop={10}
+            onPress={clearSearch}
+            style={({ pressed }) => pressed && { opacity: 0.5 }}
+          >
+            <Icon name="close" size={18} color={colors.muted} />
           </Pressable>
         ) : null}
       </View>
@@ -302,7 +309,7 @@ export default function TripAreaStep() {
                   onPress={useMyLocation}
                   style={({ pressed }) => [styles.result, styles.mine, pressed && { opacity: 0.6 }]}
                 >
-                  <Text style={styles.mineIcon}>➤</Text>
+                  <Icon name="locate" size={18} color={colors.route} />
                   <Text style={styles.mineLabel}>{t.useMyLocation}</Text>
                 </Pressable>
                 {results?.length === 0 ? (
@@ -332,14 +339,24 @@ export default function TripAreaStep() {
         )}
       </View>
 
+      {/* İkinci yol: konaklama işaretlemeden hazır bir semt yürüyüşü. */}
+      <Pressable
+        accessibilityRole="button"
+        disabled={busy}
+        onPress={() => router.push('/trip/ready')}
+        style={({ pressed }) => [styles.ready, pressed && { opacity: 0.6 }]}
+      >
+        <Icon name="route" size={22} color={colors.ink} />
+        <Text style={styles.readyText}>{t.readyLink}</Text>
+        <Icon name="forward" size={18} color={colors.muted} />
+      </Pressable>
+
       <PlanningOverlay visible={busy} />
     </StepScreen>
   );
 }
 
 const PIN = 30;
-/** Haritalar'daki konum mavisi. */
-const ROUTE_BLUE = '#1A73E8';
 
 const styles = StyleSheet.create({
   search: {
@@ -352,11 +369,9 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     borderColor: colors.line,
-    backgroundColor: '#fff',
+    backgroundColor: colors.surface,
   },
-  searchIcon: { fontSize: 22, color: colors.muted, marginTop: -2 },
   searchInput: { flex: 1, height: '100%', fontSize: 16, color: colors.ink },
-  clear: { fontSize: 15, fontWeight: '600', color: colors.muted },
 
   mapFrame: {
     flex: 1,
@@ -384,15 +399,17 @@ const styles = StyleSheet.create({
   resultDetail: { fontSize: 13, color: colors.muted },
   empty: { padding: 14, fontSize: 15, color: colors.muted },
   mine: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  mineIcon: { fontSize: 15, color: ROUTE_BLUE, transform: [{ rotate: '-45deg' }] },
-  mineLabel: { fontSize: 15, fontWeight: '600', color: ROUTE_BLUE },
+  mineLabel: { fontSize: 15, fontWeight: '600', color: colors.route },
+
+  ready: { minHeight: 52, marginTop: 4, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  readyText: { flex: 1, fontSize: 16, fontWeight: '600', color: colors.ink },
 
   pin: { alignItems: 'center' },
   pinHead: {
     width: PIN,
     height: PIN,
     borderRadius: PIN / 2,
-    backgroundColor: colors.accent,
+    backgroundColor: colors.ink,
     borderWidth: 3,
     borderColor: '#fff',
     alignItems: 'center',
@@ -403,6 +420,6 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
   },
   pinDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#fff' },
-  pinStem: { width: 3, height: 10, marginTop: -1, borderRadius: 1.5, backgroundColor: colors.accent },
+  pinStem: { width: 3, height: 10, marginTop: -1, borderRadius: 1.5, backgroundColor: colors.ink },
 
 });

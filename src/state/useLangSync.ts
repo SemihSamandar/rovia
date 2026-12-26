@@ -1,46 +1,34 @@
 import { useEffect, useRef } from 'react';
-import { loadUserLang } from '../lib/userPrefs';
+import { loadUserLang, saveUserLang } from '../lib/userPrefs';
 import { useApp } from './AppState';
 
 /**
- * Giriş/çıkışa göre dil durumunu hazırlar:
- * - Yeni girişte hesapta (Firestore) kayıtlı dil varsa, dil listesinde o
- *   önceden seçili gelir. Liste yine gösterilir; onay kullanıcıdadır.
- * - Çıkışta dil onayı sıfırlanır; sonraki girişte liste yine açılır.
- * Akışı hiç bekletmez: dil listesi hemen açılır, kayıtlı dil gelince seçili
- * olur. Kullanıcı o arada kendisi bir dil seçtiyse dokunulmaz.
- * Firestore'a ulaşılamazsa cihazdaki dille devam edilir.
+ * Girişte dili hesapla eşitler. Kullanıcı bu telefonda kendisi dil seçtiyse o seçim hesaba
+ * yazılır; seçmediyse hesapta (Firestore) kayıtlı dile geçilir. Akışı bekletmez; Firestore'a
+ * ulaşılamazsa telefondaki dille devam edilir.
  */
 export function useLangSync(uid: string | null, appReady: boolean): void {
-  const { langConfirmedFor, profile, setLang, resetLangConfirm } = useApp();
-  // Etkiler yalnız kullanıcı değişince çalışsın; güncel değerleri ref'ten oku.
-  const latest = useRef({ langConfirmedFor, lang: profile.lang, setLang, resetLangConfirm });
+  const { langPicked, profile, setLang } = useApp();
+  // Etki yalnız kullanıcı değişince çalışsın; güncel değerleri ref'ten oku.
+  const latest = useRef({ langPicked, lang: profile.lang, setLang });
   useEffect(() => {
-    latest.current = { langConfirmedFor, lang: profile.lang, setLang, resetLangConfirm };
+    latest.current = { langPicked, lang: profile.lang, setLang };
   });
-
-  // Çıkış yapıldıysa (ya da başka hesap girdiyse) önceki onay geçersiz.
-  useEffect(() => {
-    if (!appReady) return;
-    const confirmed = latest.current.langConfirmedFor;
-    if (confirmed && confirmed !== uid) latest.current.resetLangConfirm();
-  }, [uid, appReady]);
 
   useEffect(() => {
     if (!uid || !appReady) return;
-    // Bu oturumda dil zaten onaylandıysa (uygulama yeniden açıldı) sorgu gerekmez.
-    if (latest.current.langConfirmedFor === uid) return;
-    const langAtStart = latest.current.lang;
     let cancelled = false;
     (async () => {
       try {
+        if (latest.current.langPicked) {
+          await saveUserLang(uid, latest.current.lang);
+          return;
+        }
         const remote = await loadUserLang(uid);
-        const cur = latest.current;
-        // Sorgu sürerken kullanıcı dil seçtiyse ya da onayladıysa onun seçimi geçerli.
-        if (cancelled || !remote || cur.langConfirmedFor === uid || cur.lang !== langAtStart) return;
-        cur.setLang(remote);
+        // Sorgu sürerken kullanıcı kendisi dil seçtiyse onun seçimi geçerli.
+        if (!cancelled && remote && !latest.current.langPicked) latest.current.setLang(remote);
       } catch (e) {
-        console.warn('Hesaptaki dil okunamadı:', e);
+        console.warn('Hesaptaki dil eşitlenemedi:', e);
       }
     })();
     return () => {
