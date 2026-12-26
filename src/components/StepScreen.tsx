@@ -1,20 +1,15 @@
 import { router, useCanGoBack } from 'expo-router';
 import type { ReactNode } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Pressable } from './Pressable';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../state/AppState';
-import { DISPLAY_FONT, colors } from './ui';
+import { Button, Heading, IconButton, colors } from './ui';
 
-/** Seyahat tercihleri akışındaki adım sayısı (tarihler, ilgi alanları, harita). */
+/** Seyahat tercihleri akışındaki adım sayısı (tarihler, ilgi alanları, konaklama). */
 export const TRIP_STEPS = 3;
 
-/** Anton'da Kiril ve Arap harfi yok: bu dillerde başlık sistem yazı tipinde kalır. */
-const NO_DISPLAY_FONT = ['ru', 'ar'];
-
 /**
- * Adım adım akış ekranı: üstte büyük başlık, altta ilerleme çubuğu ile
- * "Geri" / "İleri" — her ekranda tek bir soru.
+ * Adım ekranı: üstte geri, ilerleme ve köşe eylemi; altta tek ana düğme. Her ekranda tek soru.
  */
 export function StepScreen({
   step,
@@ -38,45 +33,47 @@ export function StepScreen({
   nextDisabled?: boolean;
   busy?: boolean;
   onNext: () => void;
-  /** Sağ üstte küçük bir eylem (ör. çıkış). */
+  /** Sağ üstte küçük bir eylem (ör. menü). */
   topRight?: ReactNode;
   /** İçerik kaydırılmaz, başlığın altındaki tüm alanı kaplar (ör. harita). */
   fill?: boolean;
 }) {
-  const { t, profile } = useApp();
+  const { t } = useApp();
   const insets = useSafeAreaInsets();
   const canGoBack = useCanGoBack();
 
   const head = (
     <>
-      <View style={styles.topRow}>
-        <Text style={styles.kicker}>
-          {t.step} {step} / {total}
-        </Text>
-        {topRight}
-      </View>
-      <Text
-        style={[styles.title, !NO_DISPLAY_FONT.includes(profile.lang) && { fontFamily: DISPLAY_FONT, fontWeight: 'normal' }]}
-        numberOfLines={1}
-        adjustsFontSizeToFit
-        minimumFontScale={0.5}
-      >
-        {title.toLocaleUpperCase(profile.lang)}
-      </Text>
+      <Heading style={styles.title}>{title}</Heading>
       {hint ? <Text style={styles.hint}>{hint}</Text> : null}
     </>
   );
 
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { paddingTop: insets.top }]}>
+      <View style={styles.topRow}>
+        <View style={styles.side}>{canGoBack && <IconButton name="back" label={t.back} onPress={() => router.back()} />}</View>
+        <View
+          style={styles.progress}
+          accessible
+          accessibilityRole="progressbar"
+          accessibilityLabel={`${t.step} ${step} / ${total}`}
+        >
+          {Array.from({ length: total }, (_, i) => (
+            <View key={i} style={[styles.track, i < step && styles.trackOn]} />
+          ))}
+        </View>
+        <View style={styles.side}>{topRight}</View>
+      </View>
+
       {fill ? (
-        <View style={[styles.body, styles.fillBody, { paddingTop: insets.top + 24 }]}>
+        <View style={[styles.body, styles.fillBody]}>
           {head}
           <View style={[styles.content, styles.fillContent]}>{children}</View>
         </View>
       ) : (
         <ScrollView
-          contentContainerStyle={[styles.body, { paddingTop: insets.top + 24 }]}
+          contentContainerStyle={styles.body}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
@@ -85,36 +82,8 @@ export function StepScreen({
         </ScrollView>
       )}
 
-      <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
-        <View style={styles.progress}>
-          {Array.from({ length: total }, (_, i) => (
-            <View key={i} style={styles.track}>
-              <View style={[styles.fill, { width: i < step ? '100%' : '0%' }]} />
-            </View>
-          ))}
-        </View>
-        <View style={styles.actions}>
-          {canGoBack ? (
-            <Pressable accessibilityRole="button" hitSlop={10} onPress={() => router.back()}>
-              {({ pressed }) => <Text style={[styles.back, pressed && { opacity: 0.6 }]}>{t.back}</Text>}
-            </Pressable>
-          ) : (
-            <View />
-          )}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ disabled: nextDisabled || busy }}
-            disabled={nextDisabled || busy}
-            onPress={onNext}
-            style={({ pressed }) => [
-              styles.next,
-              (nextDisabled || busy) && styles.nextDisabled,
-              pressed && { opacity: 0.8 },
-            ]}
-          >
-            {busy ? <ActivityIndicator color={colors.ink} /> : <Text style={styles.nextText}>{nextLabel ?? t.nextStep}</Text>}
-          </Pressable>
-        </View>
+      <View style={[styles.footer, { paddingBottom: insets.bottom + 8 }]}>
+        <Button label={nextLabel ?? t.nextStep} disabled={nextDisabled} loading={busy} onPress={onNext} />
       </View>
     </View>
   );
@@ -122,38 +91,16 @@ export function StepScreen({
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  body: { paddingHorizontal: 24, paddingBottom: 24, gap: 8 },
-  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  kicker: { fontSize: 13, fontWeight: '600', color: colors.muted, letterSpacing: 0.5 },
-  // Adım başlığı: sunumdaki gibi Anton, büyük harf, sofra sarısı; tek satıra sığmazsa küçülür.
-  // Satır yüksekliği verilmez: sabit değer İ, Ç gibi harflerin noktasını kırpıyor.
-  title: { fontSize: 44, fontWeight: '800', color: colors.brand },
-  hint: { fontSize: 16, lineHeight: 22, color: colors.muted },
-  content: { marginTop: 20 },
-  fillBody: { flex: 1, paddingBottom: 16 },
-  fillContent: { flex: 1 },
-
-  footer: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line, backgroundColor: colors.bg },
-  progress: { flexDirection: 'row', gap: 4 },
-  track: { flex: 1, height: 5, backgroundColor: colors.line, overflow: 'hidden' },
-  fill: { height: '100%', backgroundColor: colors.ink },
-  actions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 24,
-    paddingTop: 14,
-  },
-  back: { fontSize: 16, fontWeight: '600', color: colors.ink, textDecorationLine: 'underline' },
-  next: {
-    minWidth: 110,
-    height: 48,
-    paddingHorizontal: 26,
-    borderRadius: 10,
-    backgroundColor: colors.brand,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  nextDisabled: { backgroundColor: colors.line },
-  nextText: { color: colors.ink, fontSize: 16, fontWeight: '700' },
+  topRow: { height: 52, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12 },
+  side: { width: 44, height: 44 },
+  progress: { flex: 1, flexDirection: 'row', justifyContent: 'center', gap: 6 },
+  track: { width: 28, height: 4, borderRadius: 2, backgroundColor: colors.line },
+  trackOn: { backgroundColor: colors.ink },
+  body: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 24 },
+  title: { fontSize: 32, lineHeight: 40 },
+  hint: { marginTop: 8, fontSize: 16, lineHeight: 23, color: colors.muted },
+  content: { marginTop: 24 },
+  fillBody: { flex: 1, paddingBottom: 12 },
+  fillContent: { flex: 1, marginTop: 16 },
+  footer: { paddingHorizontal: 20, paddingTop: 8 },
 });

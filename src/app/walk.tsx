@@ -1,12 +1,19 @@
 import * as Location from 'expo-location';
-import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Linking, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import MapView, { Marker, Polyline } from 'react-native-maps';
 import { walkingRoute, type Coordinate, type WalkingRoute } from '../../modules/rovia-directions';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { MenuSheet } from '../components/BottomSheet';
+import { DaySummary } from '../components/DaySummary';
+import { DeviceRow } from '../components/DeviceRow';
+import { Icon, TurnIcon } from '../components/Icon';
 import { Pressable } from '../components/Pressable';
-import { Button, Muted, Screen, colors } from '../components/ui';
+import { StopImage } from '../components/StopImage';
+import { StopPin } from '../components/StopPin';
+import { StoryView } from '../components/StoryView';
+import { Button, FLOATING, Heading, IconButton, colors } from '../components/ui';
 import { routeForCard, themeForHour, toMap } from '../lib/cardMap';
 import {
   CardView,
@@ -15,25 +22,28 @@ import {
   logCompass,
   ROUTE_MAX_POINTS,
   Turn,
-  type ButtonEvent,
   type CardPlace,
 } from '../lib/compass';
 import { findArea } from '../data/areas';
 import { nextStopLine, storyFor } from '../data/narration';
+import { stopPhoto } from '../data/visuals';
 import { BESIDE_M, besideStop } from '../lib/arrival';
-import { bearing, destination, distance, formatDistance } from '../lib/geo';
+import { bearing, destination, distance, formatDistance, walkMinutes } from '../lib/geo';
 import { offlineLeg, offlineLegNear } from '../lib/offlineRoutes';
 import { nextManeuver, stepIndices } from '../lib/navigation';
-import type { LatLng } from '../lib/types';
+import type { LatLng, Poi } from '../lib/types';
 import { contentLang, contentSpeech } from '../i18n/langs';
-import { narrate, stopNarration } from '../lib/narrator';
+import { narrate, pauseNarration, resumeNarration, stopNarration } from '../lib/narrator';
 import { useApp } from '../state/AppState';
+import { useDevice } from '../state/Device';
 
 /**
  * 02 YÜRÜ + 03 DİNLE
  * Adım adım yürüme navigasyonu: Apple'ın rotası ve talimatları, gidiş yönüne dönen harita.
  * Pusulaya sıradaki durağa giden rotayı, konumu ve sıradaki manevrayı yollar; kart Tarihi
  * Yarımada'nın gömülü haritasından maket haritayı kendisi çizer.
+ * Telefonda tam ekran harita: üstte sıradaki dönüş, altta hedef ve denetimler. Durağa varınca
+ * üstüne hikâye ekranı açılır; son duraktan sonra günün özeti gelir.
  * Yapıya yaklaşınca hikâye kulaklıktan kendi dilinde başlar (arama yok, dokunma yok).
  * Anlatımlar uygulamayla birlikte gelir; internet çekmese de çalışır.
  */
@@ -44,6 +54,7 @@ export default function WalkScreen() {
   const lang = contentLang(profile.lang);
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
+  const device = useDevice();
 
   const [index, setIndex] = useState(0);
   const [pos, setPos] = useState<LatLng | null>(null);
@@ -65,9 +76,17 @@ export default function WalkScreen() {
   // Yanına gelinen durak ve şimdiki durağa en çok ne kadar yaklaşıldığı (lib/arrival).
   const [beside, setBeside] = useState<string | null>(null);
   const closest = useRef<{ id: string; d: number }>({ id: '', d: Infinity });
-  const [compassState, setCompassState] = useState<'off' | 'on' | 'missing'>('off');
+  const compassState = device.status === 'on' ? 'on' : 'off';
   const [error, setError] = useState<string | null>(null);
   const toldStory = useRef(new Set<string>());
+  /** Hikâyesi başlayan duraklar, varış sırasıyla; sonuncusu ekrandaki hikâyedir. */
+  const [told, setTold] = useState<{ id: string; text: string }[]>([]);
+  const [talk, setTalk] = useState<'idle' | 'playing' | 'paused'>('idle');
+  /** Kullanıcının kapatıp haritaya döndüğü hikâyenin durağı. */
+  const [closedStory, setClosedStory] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  /** Alt sayfanın yüksekliği: harita konumu onun üstünde kalan alana göre ayarlar. */
+  const [panelH, setPanelH] = useState(270);
 
   const target = stops[index]?.poi;
   // Günün başladığı yer: ilk durağa giden kayıtlı yolun başı (offlineRoutes ile aynı kimlik).
@@ -116,6 +135,7 @@ export default function WalkScreen() {
 
   // Anlatım bitti ya da kesildi: kart yürüyüş görünümüne dönsün.
   const storyEnded = useCallback(() => {
+    setTalk('idle');
     if (compass.connected) compass.sendStory(false).catch(() => undefined);
   }, []);
   const next = useCallback(() => {
@@ -159,13 +179,6 @@ export default function WalkScreen() {
     if (storyDoneFor.current === id && atStopFor.current === id) demoAdvance();
   }, [demoAdvance]);
 
-  // Yarıda kesilen anlatım demoda baştan anlatılır: yoksa "bitti" haberi hiç gelmez ve
-  // yürüyüşçü durakta sonsuza dek bekler.
-  const forgetUnfinishedStory = useCallback(() => {
-    const id = stopsRef.current[indexRef.current]?.poi.id;
-    if (id && storyDoneFor.current !== id) toldStory.current.delete(id);
-  }, []);
-
   // Elle "Geç". Gerçek yürüyüşte durak atlanır. Demoda akışı bir adım ilerletir: yürürken ya da
   // beklerken durağın DEMO_SKIP_M yakınına ışınlanır; anlatım sürerken anlatımı bitirir.
   const skip = useCallback(() => {
@@ -197,15 +210,6 @@ export default function WalkScreen() {
       setPos(destination(poi, here ? bearing(poi, here) : 200, DEMO_SKIP_M));
     }
   }, [storyEnded, demoAdvance]);
-
-  const onButton = useCallback(
-    (e: ButtonEvent) => {
-      if (e === 'skip') skip();
-      if (e === 'confirm') next();
-      if (e === 'pause') setPaused((p) => !p);
-    },
-    [next, skip],
-  );
 
   // Konum izleme
   useEffect(() => {
@@ -479,6 +483,7 @@ export default function WalkScreen() {
     if (demo) {
       // Demo durunca süren anlatım ya da duyuru da sussun.
       stopNarration();
+      storyEnded();
       setDemo(false);
       return;
     }
@@ -490,6 +495,7 @@ export default function WalkScreen() {
     toldStory.current.delete(target.id);
     closest.current = { id: '', d: Infinity };
     setBeside(null);
+    setClosedStory(null);
     setPaused(false);
     // Durağa uzaksan (ya da konum yoksa) yürüyüş durağın 300 m uzağından başlar.
     const here = pos && distance(pos, target) <= DEMO_START_M ? pos : null;
@@ -542,6 +548,29 @@ export default function WalkScreen() {
     }
   }, [pos, target, legRoute, demo]);
   const arrived = !!target && beside === target.id;
+  const playStory = useCallback(
+    (poi: Poi, text: string, audio?: string) => {
+      // Anlatım boyunca kart durağı yakından gösterir.
+      if (compass.connected) compass.sendStory(true).catch(() => undefined);
+      setTalk('playing');
+      // Baştan çalınan hikâye yeniden "bitmedi" sayılır: demo yarıda geçmesin.
+      if (storyDoneFor.current === poi.id) storyDoneFor.current = '';
+      narrate({
+        audio,
+        text,
+        language: contentSpeech(profile.lang),
+        onDone: () => {
+          logCompass('info', `anlatım bitti: ${poi.name[lang]}`);
+          storyEnded();
+          storyDoneFor.current = poi.id;
+          tryDemoAdvance();
+        },
+      }).then((kind) =>
+        logCompass('info', `varış: ${poi.name[lang]}, anlatım başladı (${kind === 'audio' ? 'kayıtlı ses' : 'cihaz sesi'})`),
+      );
+    },
+    [lang, profile.lang, storyEnded, tryDemoAdvance],
+  );
   useEffect(() => {
     if (!target || paused) return;
     if (arrived && !toldStory.current.has(target.id)) {
@@ -550,23 +579,50 @@ export default function WalkScreen() {
       // Mevsimlik, samimi anlatım; yapının sağda mı solda mı kaldığı yürüme yönüne göre.
       // Rota hazırlanırken indirilen ses (OpenRouter ses modeli) varsa o çalar; yoksa cihaz sesi.
       const text = storyFor(target, lang, { from: latest.current.pos, walkHeading: latest.current.heading });
-      // Anlatım boyunca kart durağı yakından gösterir.
-      if (compass.connected) compass.sendStory(true).catch(() => undefined);
-      narrate({
-        audio: stops[index]?.audio,
-        text,
-        language: contentSpeech(profile.lang),
-        onDone: () => {
-          logCompass('info', `anlatım bitti: ${target.name[lang]}`);
-          storyEnded();
-          storyDoneFor.current = target.id;
-          tryDemoAdvance();
-        },
-      }).then((kind) =>
-        logCompass('info', `varış: ${target.name[lang]}, anlatım başladı (${kind === 'audio' ? 'kayıtlı ses' : 'cihaz sesi'})`),
-      );
+      // Demo yeniden başlatılınca aynı durak tekrar anlatılır: gün özetinde iki kez sayılmasın.
+      setTold((cur) => [...cur.filter((x) => x.id !== target.id), { id: target.id, text }]);
+      playStory(target, text, stops[index]?.audio);
     }
-  }, [arrived, target, lang, paused, profile.lang, stops, index, storyEnded, tryDemoAdvance]);
+  }, [arrived, target, lang, paused, stops, index, playStory]);
+  const story = target ? told.find((x) => x.id === target.id) : undefined;
+
+  // Hikâyenin ses denetimi: çalarken duraklatır, duraklatılmışken sürdürür, bittiyse baştan okur.
+  const toggleStory = useCallback(async () => {
+    if (!target || !story) return;
+    if (talk === 'idle') playStory(target, story.text, stops[index]?.audio);
+    else if (talk === 'paused') {
+      setTalk('playing');
+      await resumeNarration();
+    } else if (await pauseNarration()) setTalk('paused');
+    else {
+      stopNarration();
+      storyEnded();
+    }
+  }, [target, story, talk, stops, index, playStory, storyEnded]);
+
+  // Duraklatınca süren anlatım ya da duyuru da susar.
+  const togglePause = useCallback(() => {
+    if (!paused) {
+      stopNarration();
+      storyEnded();
+    }
+    setPaused(!paused);
+  }, [paused, storyEnded]);
+
+  // Karttaki düğme: geç, onayla (sıradaki), duraklat. Hikâye sürerken duraklatma hikâyeyi durdurur.
+  const { onButton } = device;
+  useEffect(
+    () =>
+      onButton((e) => {
+        if (e === 'skip') skip();
+        if (e === 'confirm') next();
+        if (e === 'pause') {
+          if (talk === 'idle') togglePause();
+          else toggleStory();
+        }
+      }),
+    [onButton, skip, next, talk, toggleStory, togglePause],
+  );
 
   // Sıradaki durağa geçince kısa duyuru: "Sıradaki durağımız …" (ilk durakta değil).
   useEffect(() => {
@@ -583,171 +639,185 @@ export default function WalkScreen() {
     );
   }, [index, target, paused, lang, profile.lang, stops]);
 
-  useEffect(() => {
-    if (paused) {
-      stopNarration();
-      storyEnded();
-      if (demoRef.current) forgetUnfinishedStory();
-    }
-  }, [paused, storyEnded, forgetUnfinishedStory]);
-
   useEffect(() => () => stopNarration(), []);
 
-  const connect = async () => {
-    try {
-      // Kart kapanır ya da yeniden başlarsa "bağla" düğmesi geri gelsin.
-      await compass.connect(onButton, () => setCompassState('off'));
-      setCompassState('on');
-    } catch {
-      setCompassState('missing');
-    }
+  if (!target) return <DaySummary stops={stops} heard={told.map((x) => x.id)} onDone={() => router.dismissTo('/today')} />;
+
+  // Harita tam ekran; konum, alt sayfanın üstünde kalan alanın LOOK_AHEAD oranında durur:
+  // üstünde kalan kısım önündeki yol. Harita ortasını boşluklar dışındaki alanın ortasına koyar:
+  // top + (height - top - panelH) / 2 = hereY.
+  const topH = insets.top + TOP_BAR_H;
+  const hereY = Math.round(topH + (height - panelH - topH) * LOOK_AHEAD);
+  const mapPadTop = Math.max(0, 2 * hereY - height + panelH);
+  const name = target.sofra ? t.sponsoredFood : target.name[lang];
+  const last = index === stops.length - 1;
+  // Konum gelene kadar kalan rotanın tamamı görünür.
+  const lats = remaining.map((p) => p.lat);
+  const lngs = remaining.map((p) => p.lng);
+  const overview = {
+    latitude: (Math.min(...lats) + Math.max(...lats)) / 2,
+    longitude: (Math.min(...lngs) + Math.max(...lngs)) / 2,
+    latitudeDelta: Math.max(0.003, (Math.max(...lats) - Math.min(...lats)) * 1.4),
+    longitudeDelta: Math.max(0.003, (Math.max(...lngs) - Math.min(...lngs)) * 1.4),
+  };
+  const guide = !arrived && legRoute && maneuver && maneuver.turn !== Turn.None ? maneuver : null;
+  const turnText: Record<Turn, string> = {
+    [Turn.None]: '',
+    [Turn.Straight]: t.turnStraight,
+    [Turn.SlightLeft]: t.turnSlightLeft,
+    [Turn.Left]: t.turnLeft,
+    [Turn.SharpLeft]: t.turnLeft,
+    [Turn.SlightRight]: t.turnSlightRight,
+    [Turn.Right]: t.turnRight,
+    [Turn.SharpRight]: t.turnRight,
+    [Turn.UTurn]: t.turnBack,
+    [Turn.Arrive]: t.turnArrive,
   };
 
-  if (!target) {
-    return (
-      <Screen style={{ justifyContent: 'center' }}>
-        <Text style={styles.big}>{t.done}</Text>
-        <Button label="OK" onPress={() => router.back()} />
-      </Screen>
-    );
-  }
+  const storyOpen = arrived && story && closedStory !== target.id;
 
-  const compassOn = compassState === 'on';
-  const mapH = Math.round(height * 0.46);
-  // Konum, haritanın yukarıdan LOOK_AHEAD oranında: üstünde kalan kısım önündeki yol.
-  // Harita ortasını boşluklar dışında kalan alanın ortasına koyar: top + (mapH - top - 24) / 2 = hereY.
-  const hereY = Math.round(mapH * LOOK_AHEAD);
-  const mapPadTop = 2 * hereY - mapH + 24;
   return (
     <View style={styles.root}>
-      <Stack.Screen options={{ headerShown: false }} />
-      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 24 }} showsVerticalScrollIndicator={false}>
-        {/* Rota ekranındaki gibi: üstte tam genişlik harita. Dönüş talimatı telefonda yok, pusula gösterir. */}
-        {/* Üst boşluk haritanın ortasını (konumu) aşağı iter: önündeki yol daha çok görünür.
-            Alttaki 24, sayfanın haritaya binen kısmı. Eğim yok, düz. */}
-        <View style={{ height: mapH }}>
-          <MapView
-            ref={mapRef}
-            style={StyleSheet.absoluteFill}
-            mapPadding={{ top: mapPadTop, left: 0, right: 0, bottom: 24 }}
-            pitchEnabled={false}
-            showsBuildings={false}
-            initialRegion={{ latitude: target.lat, longitude: target.lng, latitudeDelta: 0.01, longitudeDelta: 0.01 }}
+      {/* Koyu fotoğrafın üstünde saat ve pil açık renk. */}
+      <Stack.Screen options={{ statusBarStyle: storyOpen && stopPhoto(target.id) ? 'light' : 'dark' }} />
+      <MapView
+        ref={mapRef}
+        style={StyleSheet.absoluteFill}
+        mapPadding={{ top: pos ? mapPadTop : topH, left: 0, right: 0, bottom: panelH }}
+        pitchEnabled={false}
+        showsBuildings={false}
+        showsPointsOfInterests={false}
+        initialRegion={overview}
+      >
+        <Polyline coordinates={route} strokeColor={colors.route} strokeWidth={5} lineCap="round" lineJoin="round" />
+        {stops.slice(index).map((s, i) => (
+          <Marker
+            key={s.poi.id}
+            coordinate={{ latitude: s.poi.lat, longitude: s.poi.lng }}
+            title={s.poi.name[lang]}
+            anchor={{ x: 0.5, y: 0.5 }}
           >
-            <Polyline coordinates={route} strokeColor={ROUTE_COLOR} strokeWidth={4} />
-            {stops.slice(index).map((s, i) => (
-              <Marker
-                key={s.poi.id}
-                coordinate={{ latitude: s.poi.lat, longitude: s.poi.lng }}
-                title={s.poi.name[lang]}
-                pinColor={i === 0 ? colors.accent : '#8A96A3'}
-              />
-            ))}
-          </MapView>
-          {/* Konum: harita hep konuma ortalı kaydığı için nokta haritanın ortasında sabit; haritayla
-              birlikte kayar, sıçramaz. Karta giden konumun aynısı, Apple'ın mavi noktası değil. */}
-          {pos && (
-            <View pointerEvents="none" style={[styles.hereWrap, { top: hereY - 15 }]}>
-              <View style={demo ? styles.demoDot : styles.hereDot} />
-            </View>
-          )}
+            <StopPin n={index + i + 1} later={i > 0} />
+          </Marker>
+        ))}
+      </MapView>
+      {/* Konum: harita hep konuma ortalı kaydığı için nokta ekranda sabit; haritayla birlikte
+          kayar, sıçramaz. Karta giden konumun aynısı, Apple'ın mavi noktası değil. */}
+      {pos && (
+        <View pointerEvents="none" style={[styles.hereWrap, { top: hereY - 15 }]}>
+          <View style={styles.hereDot} />
         </View>
+      )}
 
-        <View style={styles.sheet}>
-          {/* Pusula ve demo: yan yana, ekranı paylaşan iki geniş düğme; simge ve yazı. */}
-          <View style={styles.tools}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={compassOn ? t.compassConnected : t.connectCompass}
-              onPress={compassOn ? undefined : connect}
-              style={({ pressed }) => [styles.tool, compassOn && styles.toolOn, pressed && styles.pressed]}
-            >
-              <Text style={styles.toolIcon}>🧭</Text>
-              <Text style={[styles.toolLabel, compassOn && { color: colors.ok }]} numberOfLines={2}>
-                {compassOn ? t.compassConnected : t.connectCompass}
+      <View style={[styles.topBar, { top: insets.top + 8 }]} pointerEvents="box-none">
+        <IconButton name="close" label={t.backToToday} floating onPress={() => router.back()} />
+        {guide ? (
+          <View style={[styles.guide, FLOATING]} accessible accessibilityLiveRegion="polite">
+            <TurnIcon turn={guide.turn} size={34} color="#fff" />
+            <View style={styles.guideText}>
+              <Text style={styles.guideDist}>{formatDistance(Math.round(guide.distance / 5) * 5)}</Text>
+              <Text style={styles.guideTurn} numberOfLines={1}>
+                {turnText[guide.turn]}
               </Text>
-              {compassOn && <View style={styles.toolBadge} />}
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={demo ? t.demoStop : t.demoWalk}
-              onPress={toggleDemo}
-              style={({ pressed }) => [styles.tool, demo && styles.toolActive, pressed && styles.pressed]}
-            >
-              <Text style={styles.toolIcon}>🚶</Text>
-              <Text style={styles.toolLabel} numberOfLines={2}>
-                {demo ? t.demoStop : t.demoWalk}
-              </Text>
-            </Pressable>
+            </View>
           </View>
-          {compassState === 'missing' && <Muted>{t.compassMissing}</Muted>}
-          {error && <Text style={{ color: colors.accent }}>{error}</Text>}
+        ) : (
+          <View style={styles.guideNone} pointerEvents="none" />
+        )}
+        <IconButton name="more" label={t.menu} floating onPress={() => setMenuOpen(true)} />
+      </View>
 
-          <View style={{ gap: 2 }}>
-            <Muted>
-              {t.next} · {index + 1}/{stops.length}
-            </Muted>
-            <Text style={styles.big}>{target.sofra ? t.sponsoredFood : target.name[lang]}</Text>
-            <Text style={styles.dist}>{arrived ? t.arrived : dist !== null ? formatDistance(dist) : '…'}</Text>
-            {compassOn && <Muted>{t.pocketHint}</Muted>}
-          </View>
-
-          {/* Oynatıcı gibi: ortada büyük duraklat / devam, yanında geç. */}
-          <View style={styles.controls}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={paused ? t.resume : t.pause}
-              onPress={() => setPaused((p) => !p)}
-              style={({ pressed }) => [styles.control, pressed && styles.pressed]}
-            >
-              <View style={styles.playBtn}>
-                {paused ? (
-                  <Text style={styles.playGlyph}>▶</Text>
-                ) : (
-                  // ❚❚ yazı tipinde kare görünüyor: iki çubuk elle.
-                  <View style={styles.pauseBars}>
-                    <View style={styles.pauseBar} />
-                    <View style={styles.pauseBar} />
-                  </View>
-                )}
-              </View>
-              <Text style={styles.controlLabel}>{paused ? t.resume : t.pause}</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t.skip}
-              onPress={skip}
-              style={({ pressed }) => [styles.control, pressed && styles.pressed]}
-            >
-              <View style={styles.skipBtn}>
-                <Text style={styles.skipGlyph}>▶❙</Text>
-              </View>
-              <Text style={styles.controlLabel}>{t.skip}</Text>
-            </Pressable>
-          </View>
-          {target.sofra && <Button label={t.sofra} onPress={() => router.push('/sofra')} />}
-
-          <View style={styles.lights}>
-            <Text style={styles.lightsLabel} onPress={() => router.push('/map-style')}>
-              {MAP_LABEL[lang]} ›
+      <View
+        style={[styles.panel, FLOATING, { paddingBottom: insets.bottom + 8 }]}
+        onLayout={(e) => setPanelH(Math.round(e.nativeEvent.layout.height))}
+      >
+        <View style={styles.target}>
+          <StopImage source={stopPhoto(target.id)} category={target.category} iconSize={40} style={styles.thumb} />
+          <View style={styles.targetText}>
+            <Text style={styles.muted}>
+              {t.next}, {index + 1}/{stops.length}
+            </Text>
+            <Heading style={styles.name} numberOfLines={2}>
+              {name}
+            </Heading>
+            <Text style={styles.dist}>
+              {arrived ? t.arrived : dist !== null && pos ? `${formatDistance(dist)}, ${walkMinutes(pos, target)} ${t.minShort}` : t.waitingForPosition}
             </Text>
           </View>
         </View>
-      </ScrollView>
 
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t.back}
-        onPress={() => router.back()}
-        style={({ pressed }) => [styles.back, { top: insets.top + 8 }, pressed && styles.pressed]}
-      >
-        <Text style={styles.backText}>‹</Text>
-      </Pressable>
+        {error ? (
+          <View>
+            <Text style={styles.muted}>{error}</Text>
+            <Button variant="plain" label={t.openSettings} onPress={() => Linking.openSettings()} />
+          </View>
+        ) : (
+          <DeviceRow />
+        )}
+
+        <View style={styles.controls}>
+          {arrived ? (
+            <View style={styles.main}>
+              <Button
+                label={t.openStory}
+                onPress={() => {
+                  // Yürüyüş duraklatılmışken varıldıysa hikâye şimdi başlar.
+                  setPaused(false);
+                  setClosedStory(null);
+                }}
+              />
+            </View>
+          ) : (
+            <Control icon={paused ? 'play' : 'pause'} label={paused ? t.resume : t.pause} onPress={togglePause} />
+          )}
+          <Control icon="skip" label={t.skip} onPress={skip} />
+        </View>
+      </View>
+
+      {storyOpen && (
+        <StoryView
+          poi={target}
+          text={story.text}
+          playing={talk === 'playing'}
+          last={last}
+          onToggle={toggleStory}
+          // Demoda da sıradaki durak duyurulur ve "Geç" beklenir (bkz. demo akışı).
+          onNext={demo ? skip : next}
+          onClose={() => setClosedStory(target.id)}
+          onSofra={() => router.push('/sofra')}
+        />
+      )}
+
+      <MenuSheet
+        visible={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        items={[
+          { icon: 'walk', label: demo ? t.demoStop : t.demoWalk, onPress: toggleDemo },
+          { icon: 'table', label: t.sofra, onPress: () => router.push('/sofra') },
+          { icon: 'device', label: t.myDevice, onPress: () => router.push('/device') },
+        ]}
+      />
     </View>
   );
 }
 
-const ROUTE_COLOR = '#1A73E8';
+/** Alt sayfadaki ikinci derece denetim: simge ve yazı. */
+function Control({ icon, label, onPress }: { icon: 'play' | 'pause' | 'skip'; label: string; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => [styles.control, pressed && { opacity: 0.6 }]}
+    >
+      <Icon name={icon} size={22} color={colors.ink} weight={2.4} />
+      <Text style={styles.controlText}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/** Üstteki düğme ve dönüş şeridinin kapladığı yükseklik. */
+const TOP_BAR_H = 84;
 /** Telefon haritasının eğimi (derece): 0, düz; 3B görünmesin. */
 const PHONE_PITCH = 0;
 /** Telefon haritasının yüksekliği (metre): kartınkinden uzak, ileriyi görmek için. */
@@ -764,8 +834,6 @@ function lerpCam(a: Cam, b: Cam, f: number): Cam {
   const dh = ((b.heading - a.heading + 540) % 360) - 180;
   return { lat: a.lat + (b.lat - a.lat) * f, lng: a.lng + (b.lng - a.lng) * f, heading: (a.heading + dh * f + 360) % 360 };
 }
-/** Harita seçim düğmesinin etiketi (seçim ekranı: map-style). */
-const MAP_LABEL: Record<'tr' | 'en', string> = { tr: 'Kart haritası', en: 'Card map' };
 /** Demo yürüyüş hızı (m/sn); gerçek yürüyüş ~1,4. Demo biraz hızlı ki bekletmesin. */
 const DEMO_SPEED = 2.5;
 /** Demo, her durağa bundan uzaksan (ilk durak dahil) durağın bu kadar uzağından başlar (metre). */
@@ -814,112 +882,63 @@ function trimToPosition(line: Coordinate[] | null, pos: LatLng, stop: LatLng): C
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  pressed: { opacity: 0.7 },
-  back: {
-    position: 'absolute',
-    left: 16,
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOpacity: 0.15,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 3,
-  },
-  backText: { fontSize: 30, lineHeight: 32, color: colors.ink, marginTop: -3, marginLeft: -2 },
-
-  sheet: {
-    marginTop: -24,
-    paddingHorizontal: 20,
-    paddingTop: 20,
-    gap: 18,
-    backgroundColor: colors.bg,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-  },
-  tools: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  tool: {
+  topBar: { position: 'absolute', left: 16, right: 16, flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  guide: {
     flex: 1,
-    minHeight: 60,
+    minHeight: 68,
+    paddingHorizontal: 16,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 14,
-    borderRadius: 30,
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: colors.line,
+    gap: 14,
+    borderRadius: 22,
+    backgroundColor: colors.ink,
   },
-  toolOn: { borderColor: colors.ok, borderWidth: 2 },
-  toolActive: { backgroundColor: colors.brand, borderColor: colors.brand },
-  toolIcon: { fontSize: 26 },
-  toolLabel: { flex: 1, fontSize: 15, fontWeight: '700', color: colors.ink },
-  toolBadge: {
+  guideNone: { flex: 1 },
+  guideText: { flex: 1 },
+  guideDist: { fontSize: 24, lineHeight: 29, fontWeight: '700', color: '#fff', fontVariant: ['tabular-nums'] },
+  guideTurn: { fontSize: 15, lineHeight: 20, color: 'rgba(255,255,255,0.82)' },
+
+  panel: {
     position: 'absolute',
-    top: 6,
-    left: 36,
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    backgroundColor: colors.ok,
-    borderWidth: 2,
-    borderColor: '#fff',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    gap: 14,
+    backgroundColor: colors.bg,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
   },
+  target: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  thumb: { width: 76, height: 76, borderRadius: 16 },
+  targetText: { flex: 1, gap: 1 },
+  muted: { fontSize: 14, lineHeight: 20, color: colors.muted, fontVariant: ['tabular-nums'] },
+  name: { fontSize: 22, lineHeight: 28 },
+  dist: { fontSize: 16, lineHeight: 22, fontWeight: '600', color: colors.ink, fontVariant: ['tabular-nums'] },
 
-  controls: { flexDirection: 'row', justifyContent: 'center', alignItems: 'flex-start', gap: 36 },
-  control: { alignItems: 'center', gap: 6 },
-  playBtn: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    backgroundColor: colors.brand,
+  controls: { flexDirection: 'row', gap: 10 },
+  main: { flex: 2 },
+  control: {
+    flex: 1,
+    height: 56,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#8B5A00',
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-  },
-  playGlyph: { fontSize: 26, color: colors.ink, marginLeft: 4 },
-  pauseBars: { flexDirection: 'row', gap: 7 },
-  pauseBar: { width: 8, height: 26, borderRadius: 2, backgroundColor: colors.ink },
-  skipBtn: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    backgroundColor: '#fff',
-    borderWidth: 1,
+    gap: 8,
+    borderRadius: 28,
+    borderWidth: 1.5,
     borderColor: colors.line,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
-  skipGlyph: { fontSize: 22, fontWeight: '900', color: colors.ink, letterSpacing: -3 },
-  controlLabel: { fontSize: 13, fontWeight: '600', color: colors.muted },
+  controlText: { fontSize: 16, fontWeight: '600', color: colors.ink },
 
-  lights: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 6 },
-  lightsLabel: { fontSize: 15, fontWeight: '600', color: colors.ink, marginRight: 4 },
-  big: { fontSize: 24, fontWeight: '700', color: colors.ink },
-  dist: { fontSize: 36, fontWeight: '800', color: colors.accent },
-  ok: { color: colors.ok, fontWeight: '600' },
   hereWrap: { position: 'absolute', left: 0, right: 0, height: 30, alignItems: 'center', justifyContent: 'center' },
   hereDot: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: ROUTE_COLOR,
-    borderWidth: 3,
-    borderColor: '#fff',
-  },
-  demoDot: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: ROUTE_COLOR,
-    borderWidth: 3,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: colors.route,
+    borderWidth: 3.5,
     borderColor: '#fff',
   },
 });

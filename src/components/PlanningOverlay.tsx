@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, Modal, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Modal, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { useApp } from '../state/AppState';
 import { GULLS, SKETCH, SKETCH_VIEWBOX } from './istanbulSketch';
-import { BRAND_FONT, colors } from './ui';
+import { Heading, colors } from './ui';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 
@@ -130,10 +130,8 @@ export function PlanningOverlay({ visible }: { visible: boolean }) {
   return (
     <Modal visible={visible} animationType="fade" statusBarTranslucent>
       <View style={styles.root} accessibilityLiveRegion="polite">
-        <Text style={styles.logo}>ROVIA</Text>
-
         <View style={styles.stage}>
-          {/* Eskizin arkasında sofra kırmızısının açık tonunda sıcak bir hale */}
+          {/* Eskizin arkasında sofra sarısının açık tonunda sıcak bir hale */}
           <View style={[styles.halo, { width: w * 0.86, height: w * 0.86, borderRadius: w * 0.43 }]} />
           <Animated.View style={{ width: w, height: h, opacity: sketchOpacity }}>
             <Svg width={w} height={h} viewBox={SKETCH_VIEWBOX}>
@@ -177,8 +175,7 @@ export function PlanningOverlay({ visible }: { visible: boolean }) {
           </Animated.View>
         </View>
 
-        <Text style={styles.title}>{t.cookingTitle}</Text>
-        <View style={styles.rule} />
+        <Heading style={styles.title}>{t.cookingTitle}</Heading>
         <Animated.Text style={[styles.step, { opacity: stepOpacity }]}>{steps[step % steps.length]}</Animated.Text>
 
         <View style={styles.dots}>
@@ -211,39 +208,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 24,
   },
-  logo: {
-    position: 'absolute',
-    top: 72,
-    fontFamily: BRAND_FONT,
-    fontSize: 20,
-    fontWeight: '700',
-    letterSpacing: 5,
-    color: colors.accent,
-  },
   stage: { alignItems: 'center', justifyContent: 'center' },
   halo: {
     position: 'absolute',
     backgroundColor: colors.accentSoft,
     opacity: 0.55,
   },
-  rule: {
-    width: 36,
-    height: 2,
-    borderRadius: 1,
-    marginTop: 16,
-    backgroundColor: colors.accent,
-  },
   dots: { flexDirection: 'row', gap: 8, marginTop: 28 },
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.accent },
-  title: {
-    marginTop: 40,
-    fontFamily: BRAND_FONT,
-    fontStyle: 'italic',
-    fontSize: 27,
-    lineHeight: 34,
-    textAlign: 'center',
-    color: colors.ink,
-  },
+  title: { marginTop: 40, fontSize: 28, lineHeight: 36, textAlign: 'center' },
   step: {
     marginTop: 14,
     minHeight: 22,

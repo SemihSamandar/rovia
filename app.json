@@ -63,7 +63,8 @@
         {
           "enableBackgroundPlayback": true
         }
-      ]
+      ],
+      "expo-video"
     ],
     "scheme": "rovia",
     "extra": {

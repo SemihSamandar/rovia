@@ -1,5 +1,6 @@
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 import * as Speech from 'expo-speech';
+import { Platform } from 'react-native';
 import { narrationFile } from './narrationAudio';
 
 /**
@@ -76,7 +77,26 @@ export function stopNarration() {
   Speech.stop();
 }
 
-/** Anlatım sürüyor mu (ses dosyası ya da cihaz sesi). */
+/**
+ * Anlatımı olduğu yerde duraklatır. Duraklatılamıyorsa (Android'de cihaz sesi) false döner;
+ * o zaman stopNarration ile durdurulup baştan başlatılmalı.
+ */
+export async function pauseNarration(): Promise<boolean> {
+  if (player) {
+    player.pause();
+    return true;
+  }
+  if (Platform.OS === 'android') return false;
+  await Speech.pause();
+  return true;
+}
+
+export async function resumeNarration(): Promise<void> {
+  if (player) player.play();
+  else await Speech.resume();
+}
+
+/** Anlatım (ses dosyası ya da cihaz sesi) sürüyor ya da duraklatılmış mı. */
 export async function isNarrating(): Promise<boolean> {
   if (player) return true;
   return Speech.isSpeakingAsync();

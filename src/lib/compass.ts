@@ -287,11 +287,16 @@ async function requestAndroidPermissions(): Promise<boolean> {
   return Object.values(res).every((v) => v === PermissionsAndroid.RESULTS.GRANTED);
 }
 
+/** Bluetooth'un durumu belli olana kadar en çok bu kadar beklenir (ms); izin sorusunu okumaya yetsin. */
+const POWER_WAIT_MS = 30000;
+
 class CompassClient {
   private manager: BleManager | null = null;
   private device: Device | null = null;
   private buttonSub: Subscription | null = null;
   private frame = 0;
+  /** Süren aramayı durdurur; arama yokken null. */
+  private stopSearch: (() => void) | null = null;
 
   private get ble(): BleManager {
     // Lazily created: BLE native module exists only in a development build.
@@ -306,19 +311,23 @@ class CompassClient {
   /**
    * Yeni oluşturulan BleManager iOS'ta bir an "Unknown" durumunda kalır; o sırada başlatılan
    * tarama hata verir ve ilk "bağlan" basışı boşa gider. Bluetooth açılana kadar bekler.
+   * Kapalı ya da izinsiz olduğu kesinleşince beklemeden hata verir; süre yalnızca belirsizken
+   * (izin sorusu ekrandayken de öyledir) işler.
    */
-  private waitPoweredOn(timeoutMs: number): Promise<void> {
+  private waitPoweredOn(): Promise<void> {
     return new Promise((resolve, reject) => {
       let sub: Subscription | null = null;
-      const timer = setTimeout(() => {
-        sub?.remove();
-        reject(new Error('bluetooth-off'));
-      }, timeoutMs);
-      sub = this.ble.onStateChange((state) => {
-        if (state !== 'PoweredOn') return;
+      const settle = (error?: string) => {
         clearTimeout(timer);
         sub?.remove();
-        resolve();
+        if (error) reject(new Error(error));
+        else resolve();
+      };
+      const timer = setTimeout(() => settle('bluetooth-off'), POWER_WAIT_MS);
+      sub = this.ble.onStateChange((state) => {
+        if (state === 'PoweredOn') settle();
+        else if (state === 'Unauthorized') settle('bluetooth-permission-denied');
+        else if (state === 'PoweredOff' || state === 'Unsupported') settle('bluetooth-off');
       }, true);
     });
   }
@@ -329,26 +338,21 @@ class CompassClient {
     timeoutMs = 10000,
   ): Promise<string> {
     if (!(await requestAndroidPermissions())) throw new Error('bluetooth-permission-denied');
-    await this.waitPoweredOn(timeoutMs);
+    await this.waitPoweredOn();
 
     const found = await new Promise<Device>((resolve, reject) => {
-      const timer = setTimeout(() => {
+      const settle = (done: () => void) => {
+        clearTimeout(timer);
+        this.stopSearch = null;
         this.ble.stopDeviceScan();
-        reject(new Error('compass-not-found'));
-      }, timeoutMs);
+        done();
+      };
+      const timer = setTimeout(() => settle(() => reject(new Error('compass-not-found'))), timeoutMs);
+      this.stopSearch = () => settle(() => reject(new Error('cancelled')));
       this.ble.startDeviceScan([SERVICE_UUID], null, (err, dev) => {
-        if (err) {
-          clearTimeout(timer);
-          this.ble.stopDeviceScan();
-          reject(err);
-          return;
-        }
+        if (err) settle(() => reject(err));
         // iOS'ta ilk keşifte `name` boş gelebilir; reklamdaki ad `localName`'dedir.
-        if ((dev?.localName ?? dev?.name)?.startsWith(COMPASS_NAME_PREFIX)) {
-          clearTimeout(timer);
-          this.ble.stopDeviceScan();
-          resolve(dev);
-        }
+        else if (dev && (dev.localName ?? dev.name)?.startsWith(COMPASS_NAME_PREFIX)) settle(() => resolve(dev));
       });
     });
 
@@ -465,7 +469,9 @@ class CompassClient {
     return this.write(encodeView(view));
   }
 
+  /** Bağlantıyı keser; aranıyorsa aramayı bırakır. */
   async disconnect() {
+    this.stopSearch?.();
     this.buttonSub?.remove();
     await this.device?.cancelConnection().catch(() => undefined);
     this.device = null;

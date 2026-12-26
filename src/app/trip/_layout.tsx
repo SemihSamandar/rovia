@@ -18,6 +18,7 @@ export default function TripLayout() {
       <Stack.Screen name="dates" />
       <Stack.Screen name="interests" />
       <Stack.Screen name="area" />
+      <Stack.Screen name="ready" />
     </Stack>
   );
 }

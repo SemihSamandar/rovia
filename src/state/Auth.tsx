@@ -9,7 +9,13 @@ interface AuthCtx {
   /** Profil güncellemesinden (ör. Apple adı) sonra oturumu yeniden okur. */
   refresh: () => void;
   signOut: () => Promise<void>;
+  /** Yalnız geliştirme derlemesinde ve Firebase yapılandırılmamışken dolu: girişi atlar. */
+  devSignIn: (() => void) | null;
 }
+
+// Yerel test oturumu: Firebase ve Convex'e bağlanmaz, kalıcı değildir.
+const DEV_SESSION: Session = { provider: null, uid: 'dev-local', name: 'Test', email: null };
+const devSignInEnabled = __DEV__ && !auth;
 
 const AuthContext = createContext<AuthCtx | null>(null);
 
@@ -31,7 +37,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       ready,
       session,
       refresh: () => setSession(auth?.currentUser ? toSession(auth.currentUser) : null),
-      signOut,
+      signOut: async () => {
+        await signOut();
+        if (devSignInEnabled) setSession(null);
+      },
+      devSignIn: devSignInEnabled ? () => setSession(DEV_SESSION) : null,
     }),
     [ready, session],
   );

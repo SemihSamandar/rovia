@@ -27,7 +27,7 @@ const GOOGLE_G = require('../../assets/google-g.png');
 /** Giriş yöntemleri: Apple (yalnız iOS), Google ve ChatGPT. */
 export function SignInButtons() {
   const { t } = useApp();
-  const { refresh } = useAuth();
+  const { refresh, devSignIn } = useAuth();
   const [busy, setBusy] = useState<AuthProvider | null>(null);
   const [apple, setApple] = useState(false);
 
@@ -119,6 +119,8 @@ export function SignInButtons() {
         />
       )}
 
+      {/* Yalnız geliştirme derlemesinde, Firebase anahtarları yokken görünür. */}
+      {devSignIn && <Button variant="light" label="Test girişi" disabled={!!busy} onPress={devSignIn} />}
     </View>
   );
 }

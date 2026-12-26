@@ -1,12 +1,12 @@
 import { StyleSheet, Text, View } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
 import type { Interest } from '../lib/types';
+import { Icon } from './Icon';
 import { InterestIcon } from './InterestIcon';
 import { Pressable } from './Pressable';
 import { colors } from './ui';
 
 /**
- * İlgi alanı kutusu: ortada büyük çizgi ikon, altında ad. Zeminsiz, ince çerçeveli kare;
+ * İlgi alanı kutusu: ortada büyük çizgi ikon, altında ad. Açık zeminli, ince çerçeveli kare;
  * seçilince kutu açık altın zemine ve sofra sarısı çerçeveye geçer, köşesinde onay işareti belirir.
  * Yazı ve ikon koyu kalır: seçim renkle ve işaretle anlaşılır, okunurluk değişmez.
  * İki sütunlu ızgarada kullanılır (ART_GRID).
@@ -32,16 +32,14 @@ export function InterestTile({
     >
       <InterestIcon
         id={id}
-        size={84}
+        size={72}
         color={colors.ink}
         accent={colors.brand}
-        background={active ? colors.accentSoft : colors.bg}
+        background={active ? colors.accentSoft : colors.surface}
       />
       {active && (
         <View style={styles.check}>
-          <Svg width={14} height={14} viewBox="0 0 14 14">
-            <Path d="M3 7.4l2.7 2.7L11 4.6" stroke={colors.ink} strokeWidth={2} fill="none" strokeLinecap="round" strokeLinejoin="round" />
-          </Svg>
+          <Icon name="check" size={16} color={colors.ink} weight={2.6} />
         </View>
       )}
       <Text style={styles.label} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
@@ -56,9 +54,10 @@ const styles = StyleSheet.create({
     width: '48.5%',
     // Satırda gerilmesin; yükseklik genişlikten gelsin (kare).
     alignSelf: 'flex-start',
-    aspectRatio: 1,
+    aspectRatio: 1.1,
     borderWidth: 1.5,
     borderColor: colors.line,
+    backgroundColor: colors.surface,
     borderRadius: 20,
     padding: 12,
     alignItems: 'center',
@@ -77,5 +76,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  label: { fontSize: 17, fontWeight: '700', color: colors.ink, textAlign: 'center' },
+  label: { fontSize: 16, fontWeight: '600', color: colors.ink, textAlign: 'center' },
 });
